@@ -76,9 +76,11 @@ tick_secs = 20
 
 [transcription]
 enabled = true
-# openai — OpenAI-совместимый /audio/transcriptions (Whisper), local — внешняя команда.
+# openai (/audio/transcriptions), whisper_rs (встроенный офлайн GGML без внешних программ), local (внешняя команда).
 provider = "openai"
 model = "whisper-1"
+offline_model = "ggml-base.bin"
+# language = "ru" # необязательно: язык для офлайн whisper-rs (по умолчанию авто)
 # base_url = "https://api.openai.com/v1"
 # api_key_env = "OPENAI_API_KEY"
 # api_key = "sk-..."

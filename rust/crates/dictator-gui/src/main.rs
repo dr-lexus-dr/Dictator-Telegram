@@ -2,6 +2,7 @@
 
 mod audio;
 mod backend;
+mod desktop;
 mod i18n;
 mod icons;
 mod motion;
@@ -12,6 +13,7 @@ mod tts;
 mod views;
 mod widgets;
 
+use crate::desktop::{DesktopAction, DesktopIntegration};
 use crate::state::{AppState, Section};
 use crate::theme::{DictatorPalette, SIDEBAR_WIDTH};
 use dictator_core::paths;
@@ -29,6 +31,7 @@ struct CliArgs {
 
 struct DictatorApp {
     state: AppState,
+    desktop: DesktopIntegration,
     last_theme_key: (String, bool, bool),
     screenshot_path: Option<PathBuf>,
     screenshot_frames: u32,
@@ -48,6 +51,15 @@ impl DictatorApp {
         if args.open_palette {
             state.open_command_palette();
         }
+        let desktop = if args.screenshot_path.is_some() {
+            DesktopIntegration::disabled()
+        } else {
+            DesktopIntegration::init(&state.config.dictation.shortcut, state.lang)
+        };
+        state.global_hotkey_active = desktop.hotkey_active;
+        state.global_hotkey_status = desktop.hotkey_status.clone();
+        state.tray_active = desktop.tray_active;
+
         let palette = state.palette();
         palette.apply_to_egui(&cc.egui_ctx);
         let last_theme_key = (
@@ -57,6 +69,7 @@ impl DictatorApp {
         );
         Ok(Self {
             state,
+            desktop,
             last_theme_key,
             screenshot_path: args.screenshot_path,
             screenshot_frames: 0,
@@ -75,6 +88,84 @@ enum HudAction {
 impl eframe::App for DictatorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.state.tick();
+
+        // Handle live shortcut rebinding requested from Dictation view
+        if let Some(new_shortcut) = self.state.pending_hotkey_rebind.take() {
+            match self.desktop.rebind_shortcut(&new_shortcut) {
+                Ok(()) => {
+                    self.state.global_hotkey_active = self.desktop.hotkey_active;
+                    self.state.global_hotkey_status = self.desktop.hotkey_status.clone();
+                    self.state.show_toast(format!(
+                        "{}: {new_shortcut}",
+                        self.state
+                            .lang
+                            .t("Global hotkey updated", "Глобальная клавиша обновлена")
+                    ));
+                }
+                Err(err) => {
+                    self.state.global_hotkey_active = false;
+                    self.state.global_hotkey_status = format!("In-window only ({err})");
+                    self.state.show_toast(format!("Hotkey notice: {err}"));
+                }
+            }
+        }
+
+        // Poll OS System Tray & Global Push-to-Talk Hotkey events
+        let hold_mode = self.state.config.dictation.mode == "hold";
+        for action in self.desktop.poll_events() {
+            match action {
+                DesktopAction::ShowWindow => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+                DesktopAction::ToggleDictation => {
+                    if self.state.recorder.is_some() {
+                        self.state.stop_recording_and_transcribe();
+                    } else {
+                        let to_chat = self.state.section == Section::Assistant;
+                        self.state.start_recording(to_chat);
+                    }
+                }
+                DesktopAction::HotkeyPressed => {
+                    if hold_mode {
+                        if self.state.recorder.is_none() {
+                            let to_chat = self.state.section == Section::Assistant;
+                            self.state.start_recording(to_chat);
+                        }
+                    } else if self.state.recorder.is_some() {
+                        self.state.stop_recording_and_transcribe();
+                    } else {
+                        let to_chat = self.state.section == Section::Assistant;
+                        self.state.start_recording(to_chat);
+                    }
+                }
+                DesktopAction::HotkeyReleased => {
+                    if hold_mode && self.state.recorder.is_some() {
+                        self.state.stop_recording_and_transcribe();
+                    }
+                }
+                DesktopAction::OpenPalette => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    self.state.open_command_palette();
+                }
+                DesktopAction::ToggleDaemon => {
+                    if self.state.daemon_running {
+                        self.state.backend.stop_daemon();
+                    } else {
+                        self.state.backend.start_daemon(self.state.config.clone());
+                    }
+                }
+                DesktopAction::Quit => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+
+        // Keep polling global hotkeys & tray responsively even when idle
+        if self.desktop.hotkey_active || self.desktop.tray_active {
+            ctx.request_repaint_after(std::time::Duration::from_millis(80));
+        }
 
         // Re-apply theme whenever Light/Dark, Monochrome, or Reduce Motion changes
         let theme_key = (

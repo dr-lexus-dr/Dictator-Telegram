@@ -521,7 +521,7 @@ impl ToolRegistry {
             add_fn(
                 self,
                 "memory_search",
-                "Search long-term memory by words in text or tags.",
+                "Deep Memory semantic + keyword search across long-term memory using local 256-dim vector embeddings.",
                 json!({
                     "type": "object",
                     "properties": {
@@ -539,8 +539,8 @@ impl ToolRegistry {
                             let query = required_str(&args, "query")?;
                             let limit =
                                 args.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
-                            let items = runtime.memory.search(query, limit.clamp(1, 100));
-                            pretty(&items)
+                            let hits = runtime.memory.deep_recall(query, limit.clamp(1, 100));
+                            pretty(&hits)
                         }
                     }
                 },

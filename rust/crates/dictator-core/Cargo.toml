@@ -5,11 +5,16 @@ edition.workspace = true
 license.workspace = true
 description = "Core library for Dictator (Rust): LLM agent loop, tools, sessions and Telegram Bot API client"
 
+[features]
+default = ["offline-whisper"]
+offline-whisper = ["dep:whisper-rs"]
+
 [dependencies]
 anyhow.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
 dirs.workspace = true
+hound = "3.5"
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -28,6 +33,7 @@ hex.workspace = true
 walkdir.workspace = true
 futures-util.workspace = true
 globset.workspace = true
+whisper-rs = { version = "0.16", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

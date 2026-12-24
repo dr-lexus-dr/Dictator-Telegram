@@ -38,11 +38,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Linux GUI & audio system dependencies
+      - name: Install Linux GUI, audio & whisper-rs dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            cmake \
+            libclang-dev \
             pkg-config \
             libasound2-dev \
             libx11-dev \
@@ -52,6 +54,14 @@ jobs:
             libxkbcommon-dev \
             libwayland-dev \
             libgl-dev
+
+      - name: Configure LIBCLANG_PATH on Windows (for whisper-rs)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Test-Path "C:\Program Files\LLVM\bin") {
+            echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -75,36 +85,44 @@ jobs:
       - name: Build release binaries (CLI + GUI)
         run: cargo build --release --locked -p dictator -p dictator-gui
 
-      - name: Package (Linux)
+      - name: Package (Linux tar.gz, .deb, .AppImage)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
+          VERSION="$(grep -m1 '^version =' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
           mkdir -p "dist/${{ matrix.artifact }}"
           cp target/release/dictator "dist/${{ matrix.artifact }}/"
           cp target/release/dictator-gui "dist/${{ matrix.artifact }}/"
-          cp ../README.md config.example.toml "../LICENSE" "dist/${{ matrix.artifact }}/"
+          cp ../README.md ../README.ru.md config.example.toml "../LICENSE" "dist/${{ matrix.artifact }}/"
           tar -C dist -czf "dist/${{ matrix.archive }}" "${{ matrix.artifact }}"
           rm -rf "dist/${{ matrix.artifact }}"
-          ls -lh "dist/${{ matrix.archive }}"
 
-      - name: Package (Windows)
+          chmod +x ../packaging/linux/build-deb.sh ../packaging/linux/build-appimage.sh
+          ../packaging/linux/build-deb.sh "$VERSION" target/release dist
+          ../packaging/linux/build-appimage.sh "$VERSION" target/release dist
+          ls -lh dist/
+
+      - name: Package (Windows .zip & .msi installer)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
           New-Item -ItemType Directory -Force -Path "dist/${{ matrix.artifact }}" | Out-Null
           Copy-Item "target/release/dictator.exe" "dist/${{ matrix.artifact }}/"
           Copy-Item "target/release/dictator-gui.exe" "dist/${{ matrix.artifact }}/"
-          Copy-Item "../README.md", "config.example.toml", "../LICENSE" "dist/${{ matrix.artifact }}/"
+          Copy-Item "../README.md", "../README.ru.md", "config.example.toml", "../LICENSE" "dist/${{ matrix.artifact }}/"
           Compress-Archive -Path "dist/${{ matrix.artifact }}" -DestinationPath "dist/${{ matrix.archive }}" -Force
           Remove-Item -Recurse -Force "dist/${{ matrix.artifact }}"
-          Get-Item "dist/${{ matrix.archive }}" | Format-List Name, Length
 
-      - name: Upload artifact
+          & "..\packaging\windows\build-msi.ps1" -Version $version -BinDir "target\release" -OutDir "dist"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.archive }}
-          path: rust/dist/${{ matrix.archive }}
+          name: dictator-packages-${{ matrix.os }}
+          path: rust/dist/*
           if-no-files-found: error
           retention-days: 14
 
@@ -120,11 +138,14 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: dictator-*
+          pattern: dictator-packages-*
           merge-multiple: true
 
-      - name: List release files
-        run: ls -lh dist
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

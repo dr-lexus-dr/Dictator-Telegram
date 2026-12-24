@@ -55,11 +55,21 @@ pub async fn transcribe_file(
         );
     }
     match config.provider.trim().to_ascii_lowercase().as_str() {
+        "whisper_rs" | "whisper-rs" | "offline" | "ggml" => {
+            crate::offline_stt::transcribe_offline_wav(
+                &config.offline_model,
+                path,
+                config.language.as_deref(),
+            )
+            .await
+        }
         "local" | "command" => transcribe_local(config, path).await,
         "openai" | "whisper" | "api" => {
             transcribe_openai(config, fallback_api_key, path, bytes).await
         }
-        other => bail!("unknown transcription provider '{other}' (expected openai or local)"),
+        other => bail!(
+            "unknown transcription provider '{other}' (expected openai, whisper_rs, or local)"
+        ),
     }
 }
 

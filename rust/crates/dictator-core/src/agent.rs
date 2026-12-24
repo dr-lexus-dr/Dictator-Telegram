@@ -488,9 +488,31 @@ impl Agent {
     }
 
     fn build_request(&self, history: &[Message]) -> ChatRequest {
+        let mut system = self.system_prompt.clone();
+        if let Some(runtime) = &self.runtime {
+            if runtime.memory_enabled() {
+                if let Some(last_user) = history.iter().rev().find_map(|m| match m {
+                    Message::User { content } => Some(content.as_str()),
+                    _ => None,
+                }) {
+                    let hits: Vec<_> = runtime
+                        .memory
+                        .deep_recall(last_user, 3)
+                        .into_iter()
+                        .filter(|h| h.score >= 0.48)
+                        .collect();
+                    if !hits.is_empty() {
+                        system.push_str("\n\nRelevant saved memories (Deep Memory):\n");
+                        for hit in hits {
+                            system.push_str(&format!("- {}\n", hit.item.text));
+                        }
+                    }
+                }
+            }
+        }
         ChatRequest {
             model: self.config.model.clone(),
-            system: self.system_prompt.clone(),
+            system,
             messages: history.to_vec(),
             tools: self.tools.specs(),
             max_tokens: self.config.agent.max_tokens,

@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="Dictator for Linux & Windows — Rust Port of TelegramMessenger/Dictator" width="100%" />
+  <img src="docs/assets/banner.svg" alt="Dictator for Linux & Windows — Native Rust Pocket Jarvis" width="100%" />
+</p>
+
+<p align="center">
+  <b>English</b> &nbsp;|&nbsp; <a href="README.ru.md"><b>Русский</b></a>
 </p>
 
 <p align="center">
@@ -7,9 +11,9 @@
     <img src="https://img.shields.io/github/actions/workflow/status/dr-lexus-dr/Dictator-Telegram/rust-release.yml?style=for-the-badge&label=CI%20%26%20Release" alt="CI Status" />
   </a>
   <a href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases">
-    <img src="https://img.shields.io/github/v/release/dr-lexus-dr/Dictator-Telegram?style=for-the-badge&color=299EE8" alt="Latest Release" />
+    <img src="https://img.shields.io/github/v/release/dr-lexus-dr/Dictator-Telegram?style=for-the-badge&color=0A84FF" alt="Latest Release" />
   </a>
-  <img src="https://img.shields.io/badge/Rust-1.89%2B-orange?style=for-the-badge&logo=rust" alt="Rust 1.89+" />
+  <img src="https://img.shields.io/badge/Rust-1.92%2B-orange?style=for-the-badge&logo=rust" alt="Rust 1.92+" />
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-111111?style=for-the-badge" alt="Linux & Windows" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-30D158?style=for-the-badge" alt="MIT License" />
@@ -17,8 +21,8 @@
 </p>
 
 <h3 align="center">
-  The native <strong>Rust</strong> <strong>Pocket Jarvis</strong> &amp; full port of <a href="https://github.com/TelegramMessenger/Dictator">TelegramMessenger/Dictator</a> for <strong>Linux &amp; Windows</strong>.<br/>
-  Apple HIG Spring Physics &amp; Liquid Glass UI · <code>Ctrl+K</code> Command Palette · Two-Way Voice (Whisper + TTS) · Embedded AI Agent · Telegram Bot &amp; <code>tdesktop</code> IPC · MCP · XChaCha20 Vault.
+  The complete native <strong>Rust Pocket Jarvis</strong> &amp; cross-platform port of <a href="https://github.com/TelegramMessenger/Dictator">TelegramMessenger/Dictator</a> for <strong>Linux &amp; Windows</strong>.<br/>
+  Apple HIG Spring-Physics GUI · <code>Ctrl+K</code> Liquid Glass Command Palette · Embedded Offline <code>whisper-rs</code> GGML STT + Two-Way TTS · System Tray &amp; Global Push-to-Talk Hotkey · Deep Memory 256-dim Local Vector Search · OpenAI Codex · Telegram Bot &amp; <code>tdesktop</code> IPC · MCP · XChaCha20 Vault.
 </h3>
 
 ---
@@ -43,11 +47,11 @@
     <td align="center"><b>AI Assistant</b> (Live Tool Trace Cards, Markdown Code Copy, Clipboard &amp; Spoken Replies)</td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshot-dictation-dark.png" alt="Dictator Two-Way Voice: DotScope & TTS" width="100%" /></td>
+    <td><img src="docs/assets/screenshot-dictation-dark.png" alt="Dictator Two-Way Voice: Offline whisper-rs GGML, DotScope & TTS" width="100%" /></td>
     <td><img src="docs/assets/screenshot-computer-dark.png" alt="Dictator Computer Telemetry & Services" width="100%" /></td>
   </tr>
   <tr>
-    <td align="center"><b>Dictation &amp; Voice · 60fps DotScope + Floating HUD + TTS</b> (Offline OS Speech &amp; OpenAI Neural Voices)</td>
+    <td align="center"><b>Dictation &amp; Voice · Offline <code>whisper-rs</code> GGML + 60fps DotScope + Global PTT + TTS</b></td>
     <td align="center"><b>Computer · Live CPU/RAM/Disk, Console, Tasks &amp; Audit Journal</b></td>
   </tr>
 </table>
@@ -56,38 +60,96 @@
 
 ---
 
-## Why Dictator-Rust?
+## Why Dictator (Rust)?
 
-Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is an awesome local AI assistant — **but it is strictly macOS-only** (SwiftUI/AppKit + Apple Virtualization + Xcode 26).
+Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is an inspiring local AI assistant — **but it is strictly macOS-only** (SwiftUI/AppKit + Apple Virtualization + 4+ GB Debian VM).
 
-**Dictator (Rust)** brings the entire experience — **1-to-1 monochrome desktop GUI, interactive neural orb, DotScope voice dictation, multi-provider LLM agent, Telegram remote control bot, MCP plugins, persistent memory, cron automations, and encrypted secrets vault** — natively to **Linux (X11 & Wayland)** and **Windows (10/11)** as fast, zero-runtime-dependency Rust binaries.
+**Dictator (Rust)** brings the full Pocket Jarvis experience natively to **Linux (X11 & Wayland)** and **Windows (10/11)** as fast, compact Rust binaries with **native `.deb`, `.AppImage`, Flatpak, `.msi`, and `winget` installers** — no virtual machine required.
 
-| Feature | Official Dictator (macOS) | Dictator Rust (Linux & Windows) |
+| Feature | Official Dictator (macOS) | Dictator Rust `v1.0` (Linux & Windows) |
 | --- | :---: | :---: |
-| **OS Support** | macOS 14+ only | **Linux (X11/Wayland) & Windows 10/11** |
-| **Native Desktop GUI** | SwiftUI / Loom (Mono Dark & Light) | **1-to-1 Native Rust GUI (`dictator-gui`)** — exact Mono Dark/Light palette, 220px sidebar, sliding selection pill, draggable neural brain, 60fps DotScope |
-| **Built-in AI Assistant Chat** | Inside Telegram macOS | **Native Desktop Chat + Telegram Bot + CLI + HTTP API** |
-| **Voice Dictation + AI Cleanup** | AVFoundation + Whisper | **Cross-platform `cpal` mic capture + Whisper API / Local CLI + AI cleanup with digit-protection guard** |
-| **LLM Providers** | OpenRouter / OpenAI / Anthropic / Local | **OpenAI, OpenAI Codex (Responses API + local `codex login` OAuth), OpenRouter, Anthropic, Ollama** |
+| **OS Support** | macOS 14+ only | **Linux (X11 & Wayland) & Windows 10/11** |
+| **Native Desktop GUI** | SwiftUI / Loom | **Apple HIG Spring-Physics Native Rust GUI (`dictator-gui`)** — WCAG 4.5:1+ Dark/Light/Mono themes, Liquid Glass `Ctrl+K` Command Palette, momentum 3D neural orb, Reduce Motion |
+| **System Tray & Global Push-to-Talk** | macOS Menu Bar | **OS System Tray (`tray-icon` pure-Rust `ksni` D-Bus on Linux, Win32 on Windows) + Global OS-Wide Hotkey (`global-hotkey`, Tap & Hold PTT)** |
+| **Offline Speech Recognition** | Apple Speech / Whisper | **Built-in `whisper-rs` (GGML, zero external binaries) + 1-click GGML Model Downloader (`tiny`/`base`/`small`/`large-v3-turbo`) + Whisper API + Local CLI** |
+| **Two-Way Voice (TTS)** | — | **Offline OS Speech (Windows SAPI / Linux `spd-say` / `espeak-ng`) + OpenAI Neural `/audio/speech` played via `cpal`** |
+| **LLM Providers** | OpenRouter / OpenAI / Anthropic / Local | **OpenAI, OpenAI Codex (Responses API + local `codex login` ChatGPT OAuth), OpenRouter, Anthropic, Ollama** |
+| **Deep Memory Semantic Search** | JSON + Recall | **Persistent 256-dim Local Dense Vector Index + Bilingual EN/RU Stemming + Hybrid RRF Recall + Proactive Agent Memory Injection** |
 | **Telegram Remote Control Bot** | Long polling + `/pair` + approvals | **Full Bot API long polling, `/pair <code>`, voice/media intake, inline Allow/Deny approvals** |
-| **MCP Servers & Skills** | Stdio MCP + plugins | **Persistent stdio MCP client (`mcp__<server>__<tool>`), presets, `SKILL.md` skills, specialist sub-agents** |
-| **Long-Term Memory & Tasks** | JSON + Recall | **Persistent `memory.json` + Ask Memory synthesis + `tasks.json` + Cron/Daily/Interval automations** |
+| **MCP, Skills & Autonomous Coding** | Stdio MCP + plugins | **Persistent stdio MCP (`mcp__server__tool`), `SKILL.md` skills, specialist sub-agents, built-in `codex_exec` tool** |
 | **Security & Secrets Vault** | Keychain + Policy Engine | **XChaCha20-Poly1305 Vault (`0600` key, AAD-bound) + `ask`/`auto`/`readonly` + glob rules + SSRF guard** |
-| **Runtime Footprint** | Debian VM (4+ GB RAM) | **~15–40 MB RAM native Rust binaries (`dictator` & `dictator-gui`)** |
+| **Installers & Distribution** | `.dmg` | **`.deb`, `.AppImage`, Flatpak manifest, `.msi` installer, `winget` manifests, portable `.tar.gz` / `.zip`** |
+| **Runtime Footprint** | Debian VM (4+ GB RAM) | **~20–50 MB RAM native Rust binaries (`dictator` & `dictator-gui`)** |
 
 ---
 
-## Apple HIG Craft & Pocket Jarvis (`dictator-gui`)
+## Install (30 Seconds)
 
-Built following Apple Human Interface Guidelines & spring physics engineering, with bilingual **English / Русский** UI, **Dark / Light / Monochrome / Color** themes, and **Reduce Motion** accessibility:
+Download the latest release from **[GitHub Releases](https://github.com/dr-lexus-dr/Dictator-Telegram/releases)** (every release includes verified `SHA256SUMS.txt`):
 
-- **Real Interruptible Spring Physics & Tactile Feedback** — Critically-damped spring solver (`motion.rs`) preserves live velocity across mid-flight target changes on switches, segmented tabs, sidebar selection capsule, and modal sheets; zero-latency pointer-down press compression (`0.965x`) on buttons; momentum-projected flick physics on the 3D neural orb.
-- **Liquid Glass Floating Chrome** — Dimming scrim, soft elevation shadows, and 1px luminous top specular edge strictly on floating chrome (**`Ctrl+K` Command Palette**, **Interactive Floating DotScope Mini-HUD**, **Toast**, and **Sidebar Status Card**).
-- **Spotlight Command Palette (`Ctrl+K`)** — Fuzzy-search every section and Pocket Jarvis action (*Morning Briefing*, *Ask About Clipboard*, *Start/Stop Dictation*, *Toggle Daemon*, *Toggle TTS*, *Toggle Dark/Light*, *Reduce Motion*) or type any question directly to ask Jarvis immediately. Plus `Ctrl+1..9` instant section shortcuts.
-- **Home & Pocket Jarvis Command Center** — Momentum-driven 3D neural particle orb with synaptic links (flick for tips!), **Daily Briefing** card summarizing open tasks, automations, memories & CPU/RAM (AI-synthesized or instant offline fallback), Setup Journey rail, Status overview, and OS autostart.
-- **Two-Way Voice (Dictation + Jarvis TTS)** — Live 60fps **DotScope** + interactive borderless **Floating Mini-HUD** (`Stop` / `Cancel`), `cpal` mic capture, Whisper API or local CLI (`whisper.cpp` / `faster-whisper`), AI cleanup with digit guard, AND **Jarvis Voice Output (TTS)** supporting zero-dependency offline OS speech (Windows SAPI / Linux `spd-say`/`espeak-ng`) or OpenAI neural `/audio/speech` played natively via `cpal`.
-- **AI Assistant (Generative AI UX)** — Transparent live & attached **Tool Execution Trace** cards, Markdown code-block containers with 1-click **Copy**, per-reply **Copy / Speak / Retry** actions, **Ask Clipboard** context attach, Voice input, and interactive **Allow Once / Always Allow / Deny** approval cards.
-- **Model, Computer, Plugins (MCP/Agents/Skills), Memory (Hybrid Semantic Recall), Telegram, System, Encrypted Secrets Vault, Updates & Diagnostics** — Full control over your entire local AI stack.
+### Linux
+- **Debian / Ubuntu (`.deb`):**
+  ```bash
+  sudo apt install ./dictator_1.0.0_amd64.deb
+  dictator-gui
+  ```
+- **Universal Portable (`.AppImage`):**
+  ```bash
+  chmod +x Dictator-1.0.0-x86_64.AppImage
+  ./Dictator-1.0.0-x86_64.AppImage
+  ```
+- **Tarball (`.tar.gz`):**
+  ```bash
+  tar -xzf dictator-linux-x86_64.tar.gz && cd dictator-linux-x86_64
+  ./dictator-gui   # or ./dictator doctor
+  ```
+- **Flatpak (from manifest):**
+  ```bash
+  flatpak-builder --user --install --force-clean build-dir packaging/linux/io.github.dr_lexus_dr.Dictator.yml
+  ```
+
+### Windows (10 / 11)
+- **Windows Installer (`.msi`) — Recommended:**
+  Double-click **`Dictator-1.0.0-x86_64.msi`** (installs `dictator-gui.exe` + `dictator.exe`, adds `dictator` to your `PATH`, and creates a Start Menu shortcut).
+- **Windows Package Manager (`winget`):**
+  Manifests are included in [`packaging/windows/winget/`](packaging/windows/winget/).
+- **Portable Archive (`.zip`):**
+  Extract `dictator-windows-x86_64.zip` and launch `dictator-gui.exe`.
+
+### Build From Source
+Requirements: **Rust 1.92+**, **CMake**, **Clang/LLVM** (`libclang-dev` on Linux, LLVM on Windows for embedded `whisper-rs`).
+On Linux: `sudo apt install cmake libclang-dev pkg-config libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl-dev`
+
+```bash
+git clone https://github.com/dr-lexus-dr/Dictator-Telegram.git
+cd Dictator-Telegram/rust
+cargo build --release --locked -p dictator -p dictator-gui
+./target/release/dictator-gui
+```
+
+---
+
+## Key Pocket Jarvis Capabilities
+
+### 1. Apple HIG Craft & Spotlight Command Palette (`Ctrl+K`)
+- **Real Interruptible Spring Physics** (`motion.rs`): critically-damped springs preserve live velocity across mid-flight target changes on switches, tabs, sidebar capsule, and sheets; instant pointer-down press compression (`0.965x`); momentum-projected 3D neural orb; full **Reduce Motion** accessibility toggle.
+- **Liquid Glass Floating Chrome**: dimming scrim, soft shadows, and 1px luminous top specular edge strictly on floating controls (**Command Palette**, **Floating DotScope Mini-HUD**, **Toast**, **Status Card**).
+- **Keyboard-First Workflow**: `Ctrl+K` Command Palette (fuzzy jump, Morning Briefing, Ask Clipboard, inline "Ask Jarvis"), `Ctrl+1..9` section jump, and **OS-wide global push-to-talk hotkey** (`Ctrl+Shift+Space`, `Alt+Space`, `Ctrl+Alt+D`, `F9`).
+
+### 2. Offline Speech Recognition (`whisper-rs` GGML) & Two-Way Voice (TTS)
+- **Zero External Binaries**: `whisper-rs` (`whisper.cpp` GGML) is compiled directly into Dictator! Download `Whisper Tiny (75 MB)`, `Base (142 MB)`, `Small (466 MB)`, or `Large v3 Turbo Q5 (574 MB)` in 1 click inside **Dictation → Speech Recognition → Offline GGML**.
+- **Interactive Floating DotScope Mini-HUD**: borderless always-on-top Liquid Glass pill with 60fps reactive dot-matrix waveform and direct `■ Stop` / `× Cancel` buttons.
+- **Jarvis Voice Output (TTS)**: auto-speak assistant replies & Daily Briefings via zero-dependency offline OS speech (Windows SAPI / Linux `spd-say`/`espeak-ng`) or OpenAI neural `/audio/speech` played natively through `cpal`.
+
+### 3. OpenAI Codex Integration (Responses API + Local `codex login`)
+- Select **OpenAI Codex** in **Model**:
+  - With `OPENAI_API_KEY`: speaks OpenAI's native **`/v1/responses`** API (`gpt-5.3-codex`, `gpt-5.2-codex`, `gpt-5.1-codex`, `codex-mini-latest`) with full tool-calling loops.
+  - Without an API key: seamlessly uses your local **`codex` CLI** (`npm i -g @openai/codex && codex login` with ChatGPT Plus/Pro OAuth)!
+- Built-in **`codex_exec`** tool lets Jarvis delegate autonomous coding tasks inside your workspace (protected by `ask` approval policy).
+
+### 4. Deep Memory (256-dim Local Vector Embeddings + Hybrid RRF)
+- Every saved fact is automatically embedded into a local **256-dimensional dense vector index** (`memory.vectors.json`) using bilingual English/Russian stemming + subword projections (100% offline, zero API calls).
+- **Hybrid Reciprocal Rank Fusion (RRF)** combines vector cosine similarity + lexical stem overlap, powers live `% match` previews in **Memory → Ask Memory**, and proactively injects relevant memories into the agent's system prompt.
 
 ---
 
@@ -96,19 +158,19 @@ Built following Apple Human Interface Guidelines & spring physics engineering, w
 ```mermaid
 flowchart LR
   subgraph Interfaces["Interfaces (Linux & Windows)"]
-    GUI["dictator-gui\n(Native Rust UI + DotScope)"]
-    CLI["dictator CLI\n(ask / chat / run / daemon)"]
+    GUI["dictator-gui\n(Apple HIG UI · Tray · Global PTT · Ctrl+K)"]
+    CLI["dictator CLI\n(ask / chat / daemon / doctor)"]
     TG["Telegram Bot\n(Long Polling + /pair + Inline Approvals)"]
-    API["Local HTTP API\n(axum 127.0.0.1:8787)"]
+    API["Local HTTP API & tdesktop IPC\n(axum 127.0.0.1:8787)"]
   end
 
   subgraph Core["dictator-core (Shared Rust Engine)"]
     AGENT["Tool-Using Agent Loop\n(OpenAI / Codex / OpenRouter / Anthropic / Ollama)"]
     POLICY["Security Policy & Approver\n(ask / auto / readonly + glob rules)"]
-    TOOLS["Workspace Tools & Web (SSRF Guard)\n+ Optional Shell"]
+    TOOLS["Workspace Tools · codex_exec · Web (SSRF Guard)\n+ Optional Shell"]
     MCP["MCP Stdio Client\n(mcp__server__tool)"]
-    STT["Audio Capture (cpal) &\nTranscription (Whisper / Local)"]
-    STORES["Stores: Memory · Tasks · Agents\nAutomations · Journal · XChaCha20 Vault"]
+    STT["Embedded Offline whisper-rs (GGML)\n+ Whisper API + Local CLI + TTS"]
+    MEMORY["Deep Memory (256-dim Local Vector Index)\nTasks · Agents · Automations · XChaCha20 Vault"]
   end
 
   GUI --> AGENT
@@ -118,68 +180,9 @@ flowchart LR
   AGENT --> POLICY
   POLICY --> TOOLS
   POLICY --> MCP
-  AGENT --> STORES
+  AGENT --> MEMORY
   GUI --> STT
   TG --> STT
-```
-
----
-
-## Quick Start (30 Seconds)
-
-### Download Prebuilt Release (Linux & Windows)
-
-Download the latest archive from **[GitHub Releases](https://github.com/dr-lexus-dr/Dictator-Telegram/releases)**:
-- **Linux (`x86_64`)**: `dictator-linux-x86_64.tar.gz` — contains `dictator-gui` + `dictator`
-- **Windows (`x86_64`)**: `dictator-windows-x86_64.zip` — contains `dictator-gui.exe` + `dictator.exe`
-
-#### Linux
-```bash
-tar -xzf dictator-linux-x86_64.tar.gz
-cd dictator-linux-x86_64
-chmod +x dictator dictator-gui
-
-# Launch the native 1-to-1 desktop GUI:
-./dictator-gui
-
-# Or use the CLI / headless daemon:
-./dictator init
-export OPENAI_API_KEY="sk-..."
-./dictator doctor
-./dictator ask "Hello Dictator!"
-```
-
-#### Windows (PowerShell)
-```powershell
-Expand-Archive .\dictator-windows-x86_64.zip -DestinationPath .
-cd .\dictator-windows-x86_64
-
-# Launch the native 1-to-1 desktop GUI:
-.\dictator-gui.exe
-
-# Or use the CLI:
-.\dictator.exe init
-$env:OPENAI_API_KEY = "sk-..."
-.\dictator.exe doctor
-.\dictator.exe ask "Hello Dictator!"
-```
-
-### Build From Source
-
-Requirements: **Rust 1.89+**. On Linux, install `pkg-config libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl-dev`.
-
-```bash
-git clone https://github.com/dr-lexus-dr/Dictator-Telegram.git
-cd Dictator-Telegram/rust
-
-# Build both native GUI and headless CLI/daemon:
-cargo build --release --locked -p dictator -p dictator-gui
-
-# Run GUI:
-./target/release/dictator-gui
-
-# Run CLI / Telegram Bot / Daemon:
-./target/release/dictator daemon
 ```
 
 ---
@@ -190,7 +193,7 @@ cargo build --release --locked -p dictator -p dictator-gui
 | --- | --- |
 | `dictator gui` | Launch `dictator-gui` native desktop application |
 | `dictator init [--force]` | Create `config.toml`, data directory, and jailed workspace |
-| `dictator doctor` | Offline diagnostic check of config, keys, workspace, and stores |
+| `dictator doctor` | Offline diagnostic check of config, keys, Codex CLI, workspace, and stores |
 | `dictator ask <prompt>` | One-shot prompt (reads STDIN if empty) |
 | `dictator chat [--session <name>]` | Interactive terminal REPL with persistent history |
 | `dictator bot` | Start Telegram remote-control bot (`DICTATOR_TELEGRAM_BOT_TOKEN`) |
@@ -205,7 +208,7 @@ Full configuration template: [`rust/config.example.toml`](rust/config.example.to
 ## Security Model
 
 - **Workspace Jailing:** File tools only accept relative paths and reject `..` traversal, absolute paths, and symlink escapes outside `<data>/workspace`.
-- **Opt-In Shell:** Disabled by default (`tools.shell = false`) and gated by policy rules + interactive approval (GUI modal, CLI prompt, or Telegram inline buttons).
+- **Opt-In Shell & Approval Gates:** Shell is disabled by default (`tools.shell = false`); risky tools (`shell`, `codex_exec`, `secret_*`, `mcp__*`) require interactive approval (GUI card, CLI prompt, or Telegram inline buttons).
 - **SSRF Protection:** `web_fetch` & `web_search` block loopback, RFC1918 private networks, link-local/cloud metadata IPs, and unsafe redirects by default.
 - **Encrypted Secrets Vault:** Secrets are encrypted with **XChaCha20-Poly1305** using a random 24-byte nonce, secret name as AAD, and a 256-bit key stored with `0600` permissions.
 - **Owner-Only Telegram Pairing:** Unpaired users are silently ignored; pairing requires a one-time expiring `/pair <code>` sent in a private chat.
@@ -216,13 +219,13 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ## Roadmap
 
-- [x] `dictator-core` embedded Rust agent, 4 LLM providers, 30+ tools, MCP, Vault, Cron, Telegram Bot
-- [x] `dictator-gui` 1-to-1 cross-platform native GUI for Linux & Windows (Mono Dark/Light, EN/RU, DotScope, Neural Orb)
+- [x] `dictator-core` embedded Rust agent, 5 LLM providers (OpenAI, OpenAI Codex, OpenRouter, Anthropic, Ollama), 30+ tools, MCP, Vault, Cron, Telegram Bot
+- [x] `dictator-gui` Apple HIG cross-platform native GUI for Linux & Windows (Spring physics, Liquid Glass `Ctrl+K`, Mono Dark/Light, EN/RU, DotScope, Momentum Neural Orb, Two-Way TTS)
 - [x] Automated GitHub Actions CI & Releases for `linux-x86_64` and `windows-x86_64`
-- [ ] System tray icon & global OS-wide push-to-talk hotkey (`global-hotkey` + `tray-icon`)
-- [ ] Built-in `whisper-rs` offline ONNX/GGML speech recognition (zero external binaries)
-- [ ] Local vector embeddings & Deep Memory semantic recall
-- [ ] Linux `.AppImage` / `.deb` / Flatpak and Windows `.msi` / `winget` installers
+- [x] System tray icon & global OS-wide push-to-talk hotkey (`global-hotkey` + `tray-icon` pure-Rust `ksni`/Win32)
+- [x] Built-in `whisper-rs` offline GGML speech recognition + 1-click model downloader (zero external binaries)
+- [x] Local 256-dim vector embeddings & Deep Memory hybrid RRF semantic recall
+- [x] Linux `.AppImage` / `.deb` / Flatpak and Windows `.msi` / `winget` installers
 
 ---
 

@@ -343,9 +343,13 @@ impl Default for AutomationsConfig {
 #[serde(default)]
 pub struct TranscriptionConfig {
     pub enabled: bool,
-    /// `openai` (OpenAI-compatible `/audio/transcriptions`) or `local`.
+    /// `openai` (OpenAI-compatible `/audio/transcriptions`), `whisper_rs` (built-in offline GGML), or `local` (external CLI).
     pub provider: String,
     pub model: String,
+    /// Filename of the downloaded GGML model inside `<data_dir>/models` when `provider = "whisper_rs"`.
+    pub offline_model: String,
+    /// Optional language code (`auto`, `en`, `ru`, etc.) passed to offline whisper-rs.
+    pub language: Option<String>,
     pub base_url: Option<String>,
     pub api_key_env: Option<String>,
     pub api_key: Option<String>,
@@ -361,6 +365,8 @@ impl Default for TranscriptionConfig {
             enabled: true,
             provider: "openai".into(),
             model: "whisper-1".into(),
+            offline_model: "ggml-base.bin".into(),
+            language: None,
             base_url: None,
             api_key_env: None,
             api_key: None,

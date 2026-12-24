@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.dr_lexus_dr.Dictator</id>
+  <name>Dictator</name>
+  <summary>Native Rust Pocket Jarvis AI assistant, offline Whisper dictation &amp; Telegram bot</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <launchable type="desktop-id">dictator.desktop</launchable>
+  <description>
+    <p>
+      Dictator is a fast, local-first personal AI assistant written in Rust for Linux and Windows.
+      It combines an Apple HIG spring-physics desktop interface, a Spotlight Command Palette (Ctrl+K),
+      offline GGML speech recognition (whisper-rs), two-way voice TTS, Deep Memory 256-dim local vector
+      embeddings, OpenAI / OpenAI Codex / Anthropic / OpenRouter / Ollama support, MCP plugins,
+      encrypted XChaCha20-Poly1305 secrets vault, and remote Telegram bot control.
+    </p>
+  </description>
+  <url type="homepage">https://github.com/dr-lexus-dr/Dictator-Telegram</url>
+  <url type="bugtracker">https://github.com/dr-lexus-dr/Dictator-Telegram/issues</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.0.0" date="2026-12-24">
+      <description>
+        <p>Dictator v1.0.0: System Tray &amp; Global Push-to-Talk Hotkey, Embedded Offline whisper-rs GGML Speech Recognition, Local Vector Embeddings Deep Memory, OpenAI Codex support, and Native Installers.</p>
+      </description>
+    </release>
+  </releases>
+</component>

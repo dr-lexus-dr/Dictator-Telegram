@@ -1,0 +1,38 @@
+app-id: io.github.dr_lexus_dr.Dictator
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.llvm19
+command: dictator-gui
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --filesystem=xdg-config/dictator:create
+  - --filesystem=xdg-data/dictator:create
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm19/bin
+  env:
+    CARGO_HOME: /run/build/dictator/cargo
+    LIBCLANG_PATH: /usr/lib/sdk/llvm19/lib
+
+modules:
+  - name: dictator
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked --manifest-path rust/Cargo.toml -p dictator -p dictator-gui
+      - install -Dm755 rust/target/release/dictator /app/bin/dictator
+      - install -Dm755 rust/target/release/dictator-gui /app/bin/dictator-gui
+      - install -Dm644 packaging/linux/dictator.desktop /app/share/applications/io.github.dr_lexus_dr.Dictator.desktop
+      - install -Dm644 packaging/linux/dictator.svg /app/share/icons/hicolor/scalable/apps/io.github.dr_lexus_dr.Dictator.svg
+      - install -Dm644 packaging/linux/io.github.dr_lexus_dr.Dictator.metainfo.xml /app/share/metainfo/io.github.dr_lexus_dr.Dictator.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..

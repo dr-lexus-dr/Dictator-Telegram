@@ -56,7 +56,32 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     }
                 },
             );
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
+            let (indexed, total, dim) = state.runtime.memory.vector_stats();
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Sparkles, palette.telegram)),
+                lang.t("Deep Memory Vector Index", "Векторный индекс Deep Memory"),
+                &format!(
+                    "{dim}-dim local embeddings · {indexed}/{total} {}",
+                    lang.t("indexed", "проиндексировано")
+                ),
+                |ui| {
+                    if secondary_button(ui, palette, lang.t("Rebuild", "Перестроить"), true)
+                        .clicked()
+                    {
+                        match state.runtime.memory.rebuild_vector_index() {
+                            Ok(n) => state.show_toast(format!(
+                                "{} ({n})",
+                                lang.t("Vector index rebuilt", "Векторный индекс перестроен")
+                            )),
+                            Err(err) => state.show_toast(format!("Index error: {err:#}")),
+                        }
+                    }
+                },
+            );
+            row_divider(ui, palette, 54.0);
             let mut max_items = state.config.memory.max_items;
             settings_row(
                 ui,
@@ -238,6 +263,44 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             }
                         });
                     });
+                if !state.memory_question.trim().is_empty() {
+                    let preview_hits = state
+                        .runtime
+                        .memory
+                        .deep_recall(state.memory_question.trim(), 5);
+                    if !preview_hits.is_empty() {
+                        row_divider(ui, palette, 16.0);
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::symmetric(16, 10))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    egui::RichText::new(lang.t(
+                                        "Live Deep Memory vector matches:",
+                                        "Совпадения векторного поиска Deep Memory:",
+                                    ))
+                                    .font(FontId::proportional(11.5))
+                                    .color(palette.secondary),
+                                );
+                                ui.add_space(6.0);
+                                for hit in preview_hits {
+                                    ui.horizontal_wrapped(|ui| {
+                                        let pct = (hit.score * 100.0).round() as u32;
+                                        ui.label(
+                                            egui::RichText::new(format!("[{pct}%]"))
+                                                .font(FontId::monospace(11.0))
+                                                .strong()
+                                                .color(palette.mint),
+                                        );
+                                        ui.label(
+                                            egui::RichText::new(&hit.item.text)
+                                                .font(FontId::proportional(12.5))
+                                                .color(palette.text),
+                                        );
+                                    });
+                                }
+                            });
+                    }
+                }
                 if !state.memory_answer.is_empty() {
                     row_divider(ui, palette, 14.0);
                     egui::Frame::new()

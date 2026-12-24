@@ -1,7 +1,11 @@
+use crate::embeddings::{
+    dot_cosine, embed_local, light_stem, tokenize_words, VectorIndexFile, LOCAL_EMBEDDING_DIM,
+};
 use crate::paths::write_atomic;
 use anyhow::{bail, Context, Result};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -17,20 +21,37 @@ pub struct MemoryItem {
     pub updated_at: String,
 }
 
+/// Ranked Deep Memory hit combining local vector similarity & lexical relevance.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryHit {
+    pub item: MemoryItem,
+    /// Normalized combined relevance score (`0.0..=1.0`).
+    pub score: f32,
+    /// Raw cosine similarity from the 256-dim local vector index (`-1.0..=1.0`).
+    pub vector_similarity: f32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct MemoryFile {
     items: Vec<MemoryItem>,
 }
 
+struct MemoryState {
+    file: MemoryFile,
+    vectors: VectorIndexFile,
+}
+
 #[derive(Clone)]
 pub struct MemoryStore {
     path: PathBuf,
+    vector_path: PathBuf,
     max_items: usize,
-    inner: Arc<Mutex<MemoryFile>>,
+    inner: Arc<Mutex<MemoryState>>,
 }
 
 impl MemoryStore {
     pub fn load(path: PathBuf, max_items: usize) -> Result<Self> {
+        let vector_path = derive_vector_path(&path);
         let file = if path.exists() {
             let raw = fs::read(&path)
                 .with_context(|| format!("failed to read memory file {}", path.display()))?;
@@ -39,20 +60,102 @@ impl MemoryStore {
         } else {
             MemoryFile::default()
         };
-        Ok(Self {
+
+        let mut vectors = if vector_path.exists() {
+            fs::read(&vector_path)
+                .ok()
+                .and_then(|raw| serde_json::from_slice::<VectorIndexFile>(&raw).ok())
+                .filter(|v| v.dim == LOCAL_EMBEDDING_DIM)
+                .unwrap_or_default()
+        } else {
+            VectorIndexFile::default()
+        };
+
+        // Ensure every persisted memory item has an up-to-date vector in the local index
+        let mut dirty = false;
+        let valid_ids: HashSet<&str> = file.items.iter().map(|i| i.id.as_str()).collect();
+        let before = vectors.vectors.len();
+        vectors
+            .vectors
+            .retain(|k, _| valid_ids.contains(k.as_str()));
+        if vectors.vectors.len() != before {
+            dirty = true;
+        }
+        for item in &file.items {
+            if !vectors.vectors.contains_key(&item.id) {
+                vectors
+                    .vectors
+                    .insert(item.id.clone(), embed_local(&item.text, &item.tags));
+                dirty = true;
+            }
+        }
+
+        let store = Self {
             path,
+            vector_path,
             max_items: max_items.max(1),
-            inner: Arc::new(Mutex::new(file)),
-        })
+            inner: Arc::new(Mutex::new(MemoryState { file, vectors })),
+        };
+        if dirty && !store.list(1).is_empty() {
+            let guard = store
+                .inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let _ = store.save_vectors(&guard.vectors);
+        }
+        Ok(store)
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    fn save(&self, file: &MemoryFile) -> Result<()> {
-        let data = serde_json::to_vec_pretty(file).context("failed to serialize memory")?;
-        write_atomic(&self.path, &data)
+    pub fn vector_index_path(&self) -> &Path {
+        &self.vector_path
+    }
+
+    /// Returns `(indexed_vectors, total_items, embedding_dim)` for diagnostics & GUI.
+    pub fn vector_stats(&self) -> (usize, usize, usize) {
+        let guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        (
+            guard.vectors.vectors.len(),
+            guard.file.items.len(),
+            guard.vectors.dim,
+        )
+    }
+
+    /// Recomputes all local dense vector embeddings from scratch and persists them.
+    pub fn rebuild_vector_index(&self) -> Result<usize> {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut fresh = VectorIndexFile::default();
+        for item in &guard.file.items {
+            fresh
+                .vectors
+                .insert(item.id.clone(), embed_local(&item.text, &item.tags));
+        }
+        let count = fresh.vectors.len();
+        guard.vectors = fresh;
+        self.save_vectors(&guard.vectors)?;
+        Ok(count)
+    }
+
+    fn save(&self, state: &MemoryState) -> Result<()> {
+        let data = serde_json::to_vec_pretty(&state.file).context("failed to serialize memory")?;
+        write_atomic(&self.path, &data)?;
+        let _ = self.save_vectors(&state.vectors);
+        Ok(())
+    }
+
+    fn save_vectors(&self, vectors: &VectorIndexFile) -> Result<()> {
+        let data =
+            serde_json::to_vec(vectors).context("failed to serialize memory vector index")?;
+        write_atomic(&self.vector_path, &data)
     }
 
     pub fn add(&self, text: &str, tags: &[String]) -> Result<MemoryItem> {
@@ -75,10 +178,15 @@ impl MemoryStore {
             created_at: now.clone(),
             updated_at: now,
         };
-        guard.items.push(item.clone());
-        if guard.items.len() > self.max_items {
-            let excess = guard.items.len() - self.max_items;
-            guard.items.drain(0..excess);
+        let emb = embed_local(&item.text, &item.tags);
+        guard.vectors.vectors.insert(item.id.clone(), emb);
+        guard.file.items.push(item.clone());
+        if guard.file.items.len() > self.max_items {
+            let excess = guard.file.items.len() - self.max_items;
+            let evicted: Vec<String> = guard.file.items.drain(0..excess).map(|m| m.id).collect();
+            for id in evicted {
+                guard.vectors.vectors.remove(&id);
+            }
         }
         self.save(&guard)?;
         Ok(item)
@@ -90,6 +198,7 @@ impl MemoryStore {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         guard
+            .file
             .items
             .iter()
             .rev()
@@ -109,6 +218,7 @@ impl MemoryStore {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut scored: Vec<(usize, &MemoryItem)> = guard
+            .file
             .items
             .iter()
             .filter_map(|item| {
@@ -137,46 +247,134 @@ impl MemoryStore {
             .collect()
     }
 
-    /// Offline hybrid semantic recall combining word-level hits and character
-    /// trigram cosine similarity (works across English & Russian morphology
-    /// without requiring external embedding APIs).
-    pub fn recall_semantic(&self, query: &str, limit: usize) -> Vec<MemoryItem> {
-        let exact = self.search(query, limit);
-        if exact.len() >= limit.max(1) {
-            return exact;
+    /// Deep Memory semantic recall using **Hybrid Reciprocal Rank Fusion (RRF)**:
+    /// fuses 256-dim local dense vector cosine similarity with stemmed lexical BM25-style
+    /// overlap and returns ranked [`MemoryHit`] results with relevance scores.
+    pub fn deep_recall(&self, query: &str, limit: usize) -> Vec<MemoryHit> {
+        let q = query.trim();
+        let limit = limit.max(1);
+        if q.is_empty() {
+            return self
+                .list(limit)
+                .into_iter()
+                .map(|item| MemoryHit {
+                    item,
+                    score: 1.0,
+                    vector_similarity: 1.0,
+                })
+                .collect();
         }
-        let q_grams = char_trigrams(&query.to_lowercase());
-        if q_grams.is_empty() {
-            return exact;
-        }
+
+        let q_vec = embed_local(q, &[]);
+        let q_lower = q.to_lowercase();
+        let q_stems: Vec<String> = tokenize_words(&q_lower)
+            .into_iter()
+            .map(|w| light_stem(&w))
+            .collect();
+
         let guard = self
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let mut seen: std::collections::HashSet<String> =
-            exact.iter().map(|i| i.id.clone()).collect();
-        let mut ranked: Vec<(f32, MemoryItem)> = guard
-            .items
-            .iter()
-            .filter(|item| !seen.contains(&item.id))
-            .filter_map(|item| {
-                let text = format!("{} {}", item.text, item.tags.join(" ")).to_lowercase();
-                let grams = char_trigrams(&text);
-                let sim = cosine_similarity(&q_grams, &grams);
-                (sim >= 0.14).then_some((sim, item.clone()))
-            })
-            .collect();
-        ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut out = exact;
-        for (_, item) in ranked {
-            if out.len() >= limit.max(1) {
-                break;
+        if guard.file.items.is_empty() {
+            return Vec::new();
+        }
+
+        // 1. Score all items by dense vector cosine similarity AND lexical stem overlap
+        let mut vec_ranks: Vec<(usize, f32)> = Vec::with_capacity(guard.file.items.len());
+        let mut lex_ranks: Vec<(usize, f32)> = Vec::with_capacity(guard.file.items.len());
+
+        for (idx, item) in guard.file.items.iter().enumerate() {
+            let sim = guard
+                .vectors
+                .vectors
+                .get(&item.id)
+                .map(|v| dot_cosine(&q_vec, v))
+                .unwrap_or_else(|| {
+                    let v = embed_local(&item.text, &item.tags);
+                    dot_cosine(&q_vec, &v)
+                });
+            vec_ranks.push((idx, sim));
+
+            let hay = format!("{} {}", item.text, item.tags.join(" ")).to_lowercase();
+            let item_stems: HashSet<String> = tokenize_words(&hay)
+                .into_iter()
+                .map(|w| light_stem(&w))
+                .collect();
+            let mut lex = 0.0_f32;
+            for qs in &q_stems {
+                if item_stems.contains(qs) || hay.contains(qs.as_str()) {
+                    lex += 1.0;
+                }
             }
-            if seen.insert(item.id.clone()) {
-                out.push(item);
+            if !q_stems.is_empty() {
+                lex /= q_stems.len() as f32;
+            }
+            if hay.contains(&q_lower) {
+                lex += 0.5;
+            }
+            if lex > 0.0 {
+                lex_ranks.push((idx, lex));
             }
         }
-        out
+
+        vec_ranks.sort_by(|a, b| b.1.total_cmp(&a.1));
+        lex_ranks.sort_by(|a, b| b.1.total_cmp(&a.1));
+
+        // 2. Reciprocal Rank Fusion (k = 40) + cosine gating
+        let k = 40.0_f32;
+        let mut rrf: HashMap<usize, (f32, f32, f32)> = HashMap::new(); // (rrf_sum, vec_sim, lex)
+        for (rank, (idx, sim)) in vec_ranks.iter().enumerate() {
+            if *sim >= 0.14 {
+                let entry = rrf.entry(*idx).or_insert((0.0, *sim, 0.0));
+                entry.0 += 1.0 / (k + rank as f32 + 1.0);
+                entry.1 = *sim;
+            }
+        }
+        for (rank, (idx, lex)) in lex_ranks.iter().enumerate() {
+            let entry = rrf.entry(*idx).or_insert((0.0, 0.0, *lex));
+            entry.0 += 1.25 / (k + rank as f32 + 1.0);
+            entry.2 = *lex;
+        }
+
+        let max_rrf = rrf
+            .values()
+            .map(|(s, _, _)| *s)
+            .fold(0.0_f32, f32::max)
+            .max(1e-6);
+
+        let mut ranked: Vec<MemoryHit> = rrf
+            .into_iter()
+            .map(|(idx, (rrf_score, vec_sim, lex))| {
+                let item = guard.file.items[idx].clone();
+                // Blend normalized RRF with actual cosine/lexical strength so score reflects confidence
+                let raw_conf = (vec_sim.max(0.0) * 0.65 + lex.min(1.0) * 0.35).clamp(0.0, 1.0);
+                let norm_rrf = (rrf_score / max_rrf).clamp(0.0, 1.0);
+                let score = (norm_rrf * 0.5 + raw_conf * 0.5).clamp(0.0, 1.0);
+                MemoryHit {
+                    item,
+                    score,
+                    vector_similarity: vec_sim,
+                }
+            })
+            .collect();
+
+        ranked.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| b.vector_similarity.total_cmp(&a.vector_similarity))
+                .then_with(|| b.item.created_at.cmp(&a.item.created_at))
+        });
+        ranked.truncate(limit);
+        ranked
+    }
+
+    /// Backwards-compatible wrapper returning matched [`MemoryItem`]s from Deep Memory recall.
+    pub fn recall_semantic(&self, query: &str, limit: usize) -> Vec<MemoryItem> {
+        self.deep_recall(query, limit)
+            .into_iter()
+            .map(|h| h.item)
+            .collect()
     }
 
     pub fn delete(&self, id: &str) -> Result<bool> {
@@ -184,10 +382,11 @@ impl MemoryStore {
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let before = guard.items.len();
-        guard.items.retain(|item| item.id != id);
-        let removed = guard.items.len() != before;
+        let before = guard.file.items.len();
+        guard.file.items.retain(|item| item.id != id);
+        let removed = guard.file.items.len() != before;
         if removed {
+            guard.vectors.vectors.remove(id);
             self.save(&guard)?;
         }
         Ok(removed)
@@ -198,8 +397,9 @@ impl MemoryStore {
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let count = guard.items.len();
-        guard.items.clear();
+        let count = guard.file.items.len();
+        guard.file.items.clear();
+        guard.vectors.vectors.clear();
         if count > 0 {
             self.save(&guard)?;
         }
@@ -207,45 +407,12 @@ impl MemoryStore {
     }
 }
 
-fn char_trigrams(text: &str) -> std::collections::HashMap<String, f32> {
-    let clean: Vec<char> = text
-        .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
-        .collect();
-    let mut freq = std::collections::HashMap::new();
-    for win in clean.windows(3) {
-        let gram: String = win.iter().collect();
-        if !gram.trim().is_empty() {
-            *freq.entry(gram).or_insert(0.0) += 1.0;
-        }
-    }
-    freq
-}
-
-fn cosine_similarity(
-    a: &std::collections::HashMap<String, f32>,
-    b: &std::collections::HashMap<String, f32>,
-) -> f32 {
-    if a.is_empty() || b.is_empty() {
-        return 0.0;
-    }
-    let mut dot = 0.0_f32;
-    let mut norm_a = 0.0_f32;
-    let mut norm_b = 0.0_f32;
-    for (k, v) in a {
-        norm_a += v * v;
-        if let Some(bv) = b.get(k) {
-            dot += v * bv;
-        }
-    }
-    for v in b.values() {
-        norm_b += v * v;
-    }
-    if norm_a == 0.0 || norm_b == 0.0 {
-        0.0
-    } else {
-        dot / (norm_a.sqrt() * norm_b.sqrt())
-    }
+fn derive_vector_path(memory_path: &Path) -> PathBuf {
+    let stem = memory_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("memory");
+    memory_path.with_file_name(format!("{stem}.vectors.json"))
 }
 
 fn normalize_tags(tags: &[String]) -> Vec<String> {
@@ -283,6 +450,7 @@ mod tests {
         assert!(store.search("neovim", 5).is_empty());
         let reloaded = MemoryStore::load(path, 3).unwrap();
         assert_eq!(reloaded.list(10).len(), 3);
+        assert_eq!(reloaded.vector_stats(), (3, 3, LOCAL_EMBEDDING_DIM));
         assert!(found[0].id.starts_with("mem_"));
     }
 
@@ -299,8 +467,23 @@ mod tests {
         store
             .add("Встреча с командой дизайна по вторникам", &["work".into()])
             .unwrap();
-        let hits = store.recall_semantic("программирование rust", 5);
+        let hits = store.deep_recall("программирование rust", 5);
         assert!(!hits.is_empty());
-        assert!(hits[0].text.contains("Rust"));
+        assert!(hits[0].item.text.contains("Rust"));
+        assert!(hits[0].vector_similarity > 0.25);
+        assert!(hits[0].score > 0.4);
+    }
+
+    #[test]
+    fn rebuild_vector_index_persists_vectors() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("memory.json");
+        let store = MemoryStore::load(path, 10).unwrap();
+        store
+            .add("Deploy backend with Docker", &["ops".into()])
+            .unwrap();
+        let count = store.rebuild_vector_index().unwrap();
+        assert_eq!(count, 1);
+        assert!(store.vector_index_path().exists());
     }
 }

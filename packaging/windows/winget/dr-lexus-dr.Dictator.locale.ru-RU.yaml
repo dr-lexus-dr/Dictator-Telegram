@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+PackageIdentifier: dr-lexus-dr.Dictator
+PackageVersion: 1.0.0
+PackageLocale: ru-RU
+Publisher: Dictator Contributors
+PackageName: Dictator
+License: MIT
+ShortDescription: Нативный Rust AI-ассистент «Карманный Джарвис», офлайн-диктовка Whisper, MCP и Telegram-бот.
+ManifestType: locale
+ManifestVersion: 1.6.0

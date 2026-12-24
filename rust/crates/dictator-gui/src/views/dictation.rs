@@ -3,7 +3,7 @@ use crate::icons::IconKind;
 use crate::state::AppState;
 use crate::theme::DictatorPalette;
 use crate::widgets::{
-    destructive_button, destructive_solid_button, dot_scope_visualizer, keycap_pill, page_header,
+    destructive_button, destructive_solid_button, dot_scope_visualizer, page_header,
     primary_button, row_divider, secondary_button, section_caption, section_note,
     segmented_control, settings_card, settings_page, settings_row, settings_switch,
 };
@@ -340,19 +340,51 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
         }
 
         // ─── SHORTCUT SECTION ───
-        section_caption(ui, palette, lang.t("Shortcut", "Горячая клавиша"));
+        section_caption(
+            ui,
+            palette,
+            lang.t(
+                "Global Shortcut & Push-to-Talk",
+                "Глобальная клавиша и Push-to-Talk",
+            ),
+        );
         settings_card(ui, palette, |ui| {
+            let hk_sub = if state.global_hotkey_active {
+                format!(
+                    "{} · {}",
+                    lang.t(
+                        "Works OS-wide even in background",
+                        "Работает глобально по всей системе"
+                    ),
+                    state.global_hotkey_status
+                )
+            } else {
+                state.global_hotkey_status.clone()
+            };
             settings_row(
                 ui,
                 palette,
                 Some((IconKind::Bolt, palette.dictation)),
-                lang.t("Shortcut", "Сочетание клавиш"),
-                lang.t(
-                    "Press inside Dictator to start/stop voice capture",
-                    "Нажмите в окне Dictator для старта/остановки записи",
-                ),
+                lang.t("Global Hotkey", "Глобальное сочетание"),
+                &hk_sub,
                 |ui| {
-                    keycap_pill(ui, palette, &state.config.dictation.shortcut);
+                    egui::ComboBox::from_id_salt("dictation_hotkey_cb")
+                        .selected_text(&state.config.dictation.shortcut)
+                        .show_ui(ui, |ui| {
+                            for preset in crate::desktop::PRESET_SHORTCUTS {
+                                if ui
+                                    .selectable_label(
+                                        state.config.dictation.shortcut == *preset,
+                                        *preset,
+                                    )
+                                    .clicked()
+                                {
+                                    state.config.dictation.shortcut = (*preset).to_string();
+                                    state.pending_hotkey_rebind = Some((*preset).to_string());
+                                    state.save_config();
+                                }
+                            }
+                        });
                 },
             );
             row_divider(ui, palette, 54.0);
@@ -367,15 +399,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 Some((IconKind::Sliders, palette.violet)),
                 lang.t("Shortcut mode", "Режим нажатия"),
                 lang.t(
-                    "Tap once to start and tap again to stop, or Hold while talking",
-                    "Нажатие для старта/стопа или удержание во время речи",
+                    "Tap once to start/stop, or Hold (Push-to-Talk) while speaking",
+                    "Нажатие для старта/стопа или удержание (Push-to-Talk) во время речи",
                 ),
                 |ui| {
                     if segmented_control(
                         ui,
                         palette,
                         "dictation_mode_seg",
-                        &[lang.t("Tap", "Нажатие"), lang.t("Hold", "Удержание")],
+                        &[lang.t("Tap", "Нажатие"), lang.t("Hold (PTT)", "Удержание")],
                         &mut mode_idx,
                     ) {
                         state.config.dictation.mode =
@@ -393,10 +425,10 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             lang.t("Speech Recognition", "Распознавание речи"),
         );
         settings_card(ui, palette, |ui| {
-            let mut engine_idx = if state.config.transcription.provider == "local" {
-                1
-            } else {
-                0
+            let mut engine_idx = match state.config.transcription.provider.as_str() {
+                "whisper_rs" | "offline" | "ggml" => 0,
+                "local" => 2,
+                _ => 1,
             };
             settings_row(
                 ui,
@@ -404,26 +436,148 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 Some((IconKind::Cpu, palette.mint)),
                 lang.t("Engine", "Движок"),
                 lang.t(
-                    "OpenAI-compatible Whisper API or a local CLI command (whisper.cpp, faster-whisper)",
-                    "OpenAI-совместимый Whisper API или локальная команда (whisper.cpp, faster-whisper)",
+                    "Built-in offline whisper-rs (GGML, zero external binaries), Whisper API, or Local CLI",
+                    "Встроенный офлайн whisper-rs (GGML, без внешних программ), Whisper API или Local CLI",
                 ),
                 |ui| {
                     if segmented_control(
                         ui,
                         palette,
                         "dictation_engine_seg",
-                        &["Whisper API", lang.t("Local CLI", "Локально")],
+                        &[
+                            lang.t("Offline GGML", "Офлайн GGML"),
+                            "Whisper API",
+                            lang.t("Local CLI", "CLI"),
+                        ],
                         &mut engine_idx,
                     ) {
-                        state.config.transcription.provider =
-                            if engine_idx == 1 { "local" } else { "openai" }.to_string();
+                        state.config.transcription.provider = match engine_idx {
+                            0 => "whisper_rs",
+                            2 => "local",
+                            _ => "openai",
+                        }
+                        .to_string();
                         state.save_config();
                     }
                 },
             );
 
             row_divider(ui, palette, 54.0);
-            if state.config.transcription.provider == "local" {
+            if matches!(
+                state.config.transcription.provider.as_str(),
+                "whisper_rs" | "offline" | "ggml"
+            ) {
+                for (idx, spec) in dictator_core::offline_stt::WHISPER_MODELS
+                    .iter()
+                    .enumerate()
+                {
+                    if idx > 0 {
+                        row_divider(ui, palette, 54.0);
+                    }
+                    let installed = dictator_core::offline_stt::is_model_installed(spec.filename);
+                    let is_active = state.config.transcription.offline_model == spec.filename;
+                    let downloading = state
+                        .whisper_downloading
+                        .as_ref()
+                        .filter(|(f, _)| f == spec.filename)
+                        .map(|(_, frac)| *frac);
+
+                    let status_text = if let Some(frac) = downloading {
+                        format!(
+                            "{} {:.0}% ({} MB)",
+                            lang.t("Downloading", "Загрузка"),
+                            frac * 100.0,
+                            spec.size_mb
+                        )
+                    } else if installed && is_active {
+                        format!(
+                            "{} · {} MB · {}",
+                            lang.t("Active offline model", "Активная офлайн-модель"),
+                            spec.size_mb,
+                            spec.filename
+                        )
+                    } else if installed {
+                        format!(
+                            "{} · {} MB · {}",
+                            lang.t("Downloaded", "Скачана"),
+                            spec.size_mb,
+                            spec.filename
+                        )
+                    } else {
+                        format!("{} MB · {}", spec.size_mb, spec.filename)
+                    };
+
+                    settings_row(
+                        ui,
+                        palette,
+                        Some((
+                            IconKind::Waveform,
+                            if is_active && installed {
+                                palette.mint
+                            } else {
+                                palette.secondary
+                            },
+                        )),
+                        spec.label,
+                        &status_text,
+                        |ui| {
+                            if let Some(frac) = downloading {
+                                crate::widgets::usage_meter(
+                                    ui,
+                                    palette,
+                                    frac,
+                                    &format!("{:.0}%", frac * 100.0),
+                                    palette.telegram,
+                                );
+                            } else if installed {
+                                if destructive_button(
+                                    ui,
+                                    palette,
+                                    lang.t("Delete", "Удалить"),
+                                    true,
+                                )
+                                .clicked()
+                                {
+                                    let _ = dictator_core::offline_stt::delete_model(spec.filename);
+                                    state.show_toast(lang.t("Model removed", "Модель удалена"));
+                                }
+                                if !is_active {
+                                    if primary_button(ui, palette, lang.t("Use", "Выбрать"), true)
+                                        .clicked()
+                                    {
+                                        state.config.transcription.offline_model =
+                                            spec.filename.to_string();
+                                        state.save_config();
+                                    }
+                                } else {
+                                    let (chk_r, _) = ui.allocate_exact_size(
+                                        egui::Vec2::splat(16.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    crate::icons::paint_glyph(
+                                        ui.painter(),
+                                        chk_r,
+                                        IconKind::Check,
+                                        palette.mint,
+                                    );
+                                }
+                            } else if secondary_button(
+                                ui,
+                                palette,
+                                lang.t("Download", "Скачать"),
+                                state.whisper_downloading.is_none(),
+                            )
+                            .clicked()
+                            {
+                                state.whisper_downloading = Some((spec.filename.to_string(), 0.0));
+                                state
+                                    .backend
+                                    .download_whisper_model(spec.filename.to_string());
+                            }
+                        },
+                    );
+                }
+            } else if state.config.transcription.provider == "local" {
                 let mut cmd = state
                     .config
                     .transcription

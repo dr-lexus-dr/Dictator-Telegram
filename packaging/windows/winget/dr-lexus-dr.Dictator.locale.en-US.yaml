@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: dr-lexus-dr.Dictator
+PackageVersion: 1.0.0
+PackageLocale: en-US
+Publisher: Dictator Contributors
+PublisherUrl: https://github.com/dr-lexus-dr/Dictator-Telegram
+PackageName: Dictator
+PackageUrl: https://github.com/dr-lexus-dr/Dictator-Telegram
+License: MIT
+LicenseUrl: https://github.com/dr-lexus-dr/Dictator-Telegram/blob/main/LICENSE
+ShortDescription: Native Rust Pocket Jarvis AI assistant, offline Whisper dictation, MCP & Telegram bot.
+Tags:
+  - ai
+  - assistant
+  - whisper
+  - dictation
+  - telegram
+  - rust
+  - codex
+  - mcp
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

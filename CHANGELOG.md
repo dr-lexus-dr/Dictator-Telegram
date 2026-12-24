@@ -2,6 +2,24 @@
 
 All notable changes to **Dictator (Rust — Linux & Windows)** are documented in this file.
 
+## [1.0.0] - 2026-12-25
+
+### Added
+- **System Tray Icon & OS-Wide Global Push-to-Talk Hotkey (`desktop.rs`)**:
+  - Native OS System Tray via `tray-icon 0.29` (pure-Rust `ksni` StatusNotifierItem over D-Bus on Linux — zero GTK3 dependency — and native Win32 tray on Windows) with quick menu (*Show*, *Dictation*, *Command Palette*, *Daemon*, *Quit*).
+  - Global OS-wide Push-to-Talk hotkey via `global-hotkey 0.11` supporting both **Tap** toggle and **Hold (PTT)** modes across curated presets (`Ctrl+Shift+Space`, `Alt+Space`, `Ctrl+Alt+D`, `Ctrl+Shift+D`, `F9`, `F8`) with live rebinding in **Dictation → Global Shortcut**.
+- **Built-In Offline Speech Recognition (`whisper-rs` GGML, `offline_stt.rs`)**:
+  - Embedded `whisper-rs 0.16` (`whisper.cpp` GGML) compiled directly into `dictator-core` — zero external binaries required!
+  - Automatic 16 kHz mono `f32` WAV resampling (`decode_wav_to_16k_mono_f32`) and curated 1-click GGML Model Manager right inside **Dictation → Speech Recognition → Offline GGML** (`ggml-tiny.bin`, `ggml-base.bin`, `ggml-small.bin`, `ggml-large-v3-turbo-q5_0.bin`) with streaming progress bars.
+- **Local Vector Embeddings & Deep Memory Semantic Recall (`embeddings.rs`, `memory.rs`, `agent.rs`)**:
+  - Persistent 256-dimensional offline local dense vector index (`memory.vectors.json`) with bilingual English/Russian stemming, word bigrams, and subword hashing (plus optional `/embeddings` remote support).
+  - Hybrid Reciprocal Rank Fusion (RRF) search (`MemoryStore::deep_recall`), live `% match` vector previews and Rebuild Index control in **Memory**, and automatic proactive Deep Memory injection into the agent's system prompt.
+- **Native Installers & Packaging (`packaging/`)**:
+  - Linux: automated Debian/Ubuntu `.deb` (`build-deb.sh`), portable `.AppImage` (`build-appimage.sh`), Freedesktop `.desktop` + SVG icon + AppStream metainfo + Flatpak manifest (`io.github.dr_lexus_dr.Dictator.yml`).
+  - Windows: automated WiX v4 `.msi` installer (`dictator.wxs`, `build-msi.ps1` with Start Menu shortcut & PATH setup) + complete `winget` manifests (`packaging/windows/winget/`).
+  - GitHub Releases now auto-publish `.tar.gz`, `.deb`, `.AppImage`, `.zip`, `.msi`, and `SHA256SUMS.txt`.
+- **Bilingual Documentation**: Full Russian README ([`README.ru.md`](README.ru.md)) paired with English [`README.md`](README.md) with language switchers.
+
 ## [0.6.0] - 2026-12-24
 
 ### Added

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dictator
+GenericName=Personal AI Assistant
+Comment=Pocket Jarvis AI assistant, offline Whisper dictation, MCP & Telegram remote control
+Exec=dictator-gui
+Icon=dictator
+Terminal=false
+Categories=Utility;Office;Development;
+Keywords=AI;Assistant;Jarvis;Whisper;Dictation;Telegram;Codex;MCP;
+StartupWMClass=Dictator

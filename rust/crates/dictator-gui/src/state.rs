@@ -343,7 +343,7 @@ pub struct AppState {
     pub chat_last_user_prompt: Option<String>,
     pub pending_approval: Option<(PendingApproval, oneshot::Sender<ApprovalDecision>)>,
 
-    // Dictation
+    // Dictation & Offline Whisper
     pub recorder: Option<AudioRecorder>,
     pub dictation_processing: bool,
     pub dictation_last_text: String,
@@ -352,6 +352,13 @@ pub struct AppState {
     pub dictation_show_history: bool,
     pub dictation_more_options: bool,
     pub audio_devices: Vec<String>,
+    pub whisper_downloading: Option<(String, f32)>, // (filename, 0..=1 progress)
+
+    // System Tray & Global Hotkey status mirror
+    pub global_hotkey_active: bool,
+    pub global_hotkey_status: String,
+    pub tray_active: bool,
+    pub pending_hotkey_rebind: Option<String>,
 
     // Model Page forms
     pub expanded_provider: Option<Provider>,
@@ -477,6 +484,11 @@ impl AppState {
             dictation_show_history: true,
             dictation_more_options: false,
             audio_devices,
+            whisper_downloading: None,
+            global_hotkey_active: false,
+            global_hotkey_status: "In-window shortcut".to_string(),
+            tray_active: false,
+            pending_hotkey_rebind: None,
             expanded_provider: None,
             provider_key_draft: String::new(),
             provider_url_draft: String::new(),
@@ -1074,6 +1086,35 @@ impl AppState {
                 BackendEvent::TtsError(err) => {
                     self.tts_speaking = false;
                     self.show_toast(err);
+                }
+                BackendEvent::WhisperModelProgress {
+                    filename,
+                    downloaded,
+                    total,
+                } => {
+                    let frac = if total > 0 {
+                        (downloaded as f32 / total as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    self.whisper_downloading = Some((filename, frac));
+                }
+                BackendEvent::WhisperModelReady { filename } => {
+                    self.whisper_downloading = None;
+                    self.config.transcription.offline_model = filename.clone();
+                    self.config.transcription.provider = "whisper_rs".to_string();
+                    self.save_config();
+                    self.show_toast(format!(
+                        "{}: {filename}",
+                        self.lang.t(
+                            "Offline Whisper model ready",
+                            "Офлайн-модель Whisper готова"
+                        )
+                    ));
+                }
+                BackendEvent::WhisperModelError { filename, error } => {
+                    self.whisper_downloading = None;
+                    self.show_toast(format!("Whisper download ({filename}) failed: {error}"));
                 }
             }
         }

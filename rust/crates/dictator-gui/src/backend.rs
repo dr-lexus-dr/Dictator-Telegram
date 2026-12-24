@@ -92,6 +92,18 @@ pub enum BackendEvent {
     BriefingReady(String),
     TtsFinished,
     TtsError(String),
+    WhisperModelProgress {
+        filename: String,
+        downloaded: u64,
+        total: u64,
+    },
+    WhisperModelReady {
+        filename: String,
+    },
+    WhisperModelError {
+        filename: String,
+        error: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -515,6 +527,46 @@ impl BackendBridge {
                 }
             }
             let _ = tx.send(BackendEvent::BriefingReady(offline_fallback()));
+        });
+    }
+
+    pub fn download_whisper_model(&self, filename: String) {
+        let tx = self.tx.clone();
+        self.rt.spawn(async move {
+            let Some(spec) = dictator_core::offline_stt::find_model_spec(&filename) else {
+                let _ = tx.send(BackendEvent::WhisperModelError {
+                    filename,
+                    error: "Unknown Whisper model".to_string(),
+                });
+                return;
+            };
+            let tx_prog = tx.clone();
+            let fname_prog = spec.filename.to_string();
+            let mut last_emit = std::time::Instant::now();
+            match dictator_core::offline_stt::download_model(spec, move |downloaded, total| {
+                if last_emit.elapsed().as_millis() >= 120 || downloaded >= total {
+                    last_emit = std::time::Instant::now();
+                    let _ = tx_prog.send(BackendEvent::WhisperModelProgress {
+                        filename: fname_prog.clone(),
+                        downloaded,
+                        total,
+                    });
+                }
+            })
+            .await
+            {
+                Ok(_) => {
+                    let _ = tx.send(BackendEvent::WhisperModelReady {
+                        filename: spec.filename.to_string(),
+                    });
+                }
+                Err(err) => {
+                    let _ = tx.send(BackendEvent::WhisperModelError {
+                        filename: spec.filename.to_string(),
+                        error: format!("{err:#}"),
+                    });
+                }
+            }
         });
     }
 
