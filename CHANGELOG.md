@@ -2,6 +2,20 @@
 
 All notable changes to **Dictator (Rust — Linux & Windows)** are documented in this file.
 
+## [0.5.0] - 2026-12-24
+
+### Added
+- **Apple HIG Design System & Real Spring Physics (`motion.rs`, `theme.rs`, `widgets.rs`)**:
+  - Interruptible critically-damped 1D spring solver preserving live velocity on switches, segmented controls, sidebar selection capsule, and modal sheets.
+  - Zero-latency pointer-down press compression (`0.965x`) on buttons, thumb elongation on switches, and momentum-projected flick physics with synaptic links on the 3D neural orb.
+  - Apple HIG Dark (`#000000` / `#1C1C1E` / `#2C2C2E`) and Light (`#F2F2F7` / `#FFFFFF`) palettes meeting WCAG AA 4.5:1+ contrast, plus Liquid Glass floating chrome with dimming scrim and 1px top specular highlight.
+  - Full **Reduce Motion** accessibility toggle (`ui.reduce_motion`) and keyboard-first shortcuts (`Ctrl+K`, `Ctrl+1..9`, `Ctrl+Shift+Space`, `Esc`).
+- **Pocket Jarvis Command Palette (`Ctrl+K`)**: Spotlight-style Liquid Glass floating command center with instant search across all sections, quick actions (Morning Briefing, Ask Clipboard, Voice Dictation, Daemon, TTS, Theme, Workspace), and direct inline **"Ask Jarvis"** prompt execution.
+- **Two-Way Voice Output / TTS (`tts.rs`)**: Zero-extra-dependency cross-platform speech synthesis supporting offline OS voices (Windows `System.Speech` / Linux `spd-say`, `espeak-ng`, `espeak`) and OpenAI neural `/audio/speech` WAV playback directly through `cpal` + `hound`, with automatic markdown stripping and instant cancellation.
+- **Pocket Jarvis Command Center & Daily Briefing (`views/home.rs`)**: Live telemetry summary and one-click executive briefing (AI-powered with instant offline structured fallback) + Read Aloud / Copy.
+- **Apple HIG Generative AI Assistant (`views/assistant.rs`)**: Live & attached **Tool Execution Trace** pills, Markdown fenced code-block cards with 1-click Copy, per-reply **Copy / Speak / Retry** actions, and 1-click **Ask Clipboard** context attachment.
+- **Interactive Floating DotScope Mini-HUD**: Upgraded with Liquid Glass chrome and direct **Stop & Transcribe** / **Cancel** controls right on the floating pill.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

@@ -1,4 +1,5 @@
 pub mod assistant;
+pub mod command_palette;
 pub mod computer;
 pub mod dictation;
 pub mod home;

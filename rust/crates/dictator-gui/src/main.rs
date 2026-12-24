@@ -4,16 +4,18 @@ mod audio;
 mod backend;
 mod i18n;
 mod icons;
+mod motion;
 mod platform;
 mod state;
 mod theme;
+mod tts;
 mod views;
 mod widgets;
 
 use crate::state::{AppState, Section};
 use crate::theme::{DictatorPalette, SIDEBAR_WIDTH};
 use dictator_core::paths;
-use eframe::egui::{self, Color32, CornerRadius, FontId, Stroke, Vec2};
+use eframe::egui::{self, Color32, FontId, Stroke, Vec2};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -21,12 +23,13 @@ struct CliArgs {
     config_path: PathBuf,
     section: Option<Section>,
     theme_override: Option<String>,
+    open_palette: bool,
     screenshot_path: Option<PathBuf>,
 }
 
 struct DictatorApp {
     state: AppState,
-    last_theme_key: (String, bool),
+    last_theme_key: (String, bool, bool),
     screenshot_path: Option<PathBuf>,
     screenshot_frames: u32,
     screenshot_requested: bool,
@@ -42,9 +45,16 @@ impl DictatorApp {
         if let Some(theme) = args.theme_override {
             state.config.ui.theme = theme;
         }
+        if args.open_palette {
+            state.open_command_palette();
+        }
         let palette = state.palette();
         palette.apply_to_egui(&cc.egui_ctx);
-        let last_theme_key = (state.config.ui.theme.clone(), state.config.ui.monochrome);
+        let last_theme_key = (
+            state.config.ui.theme.clone(),
+            state.config.ui.monochrome,
+            state.config.ui.reduce_motion,
+        );
         Ok(Self {
             state,
             last_theme_key,
@@ -55,21 +65,38 @@ impl DictatorApp {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HudAction {
+    None,
+    StopAndTranscribe,
+    Cancel,
+}
+
 impl eframe::App for DictatorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.state.tick();
 
-        // Re-apply theme whenever Light/Dark or Monochrome switches
+        // Re-apply theme whenever Light/Dark, Monochrome, or Reduce Motion changes
         let theme_key = (
             self.state.config.ui.theme.clone(),
             self.state.config.ui.monochrome,
+            self.state.config.ui.reduce_motion,
         );
         if theme_key != self.last_theme_key {
             self.state.palette().apply_to_egui(ctx);
             self.last_theme_key = theme_key;
         }
 
-        // Global in-window shortcut: Ctrl+Shift+Space toggles voice dictation
+        // Keyboard-first Pocket Jarvis shortcuts:
+        // 1. Ctrl+K -> Toggle Spotlight Command Palette
+        if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::K)) {
+            if self.state.command_palette_open {
+                self.state.command_palette_open = false;
+            } else {
+                self.state.open_command_palette();
+            }
+        }
+        // 2. Ctrl+Shift+Space -> Toggle Voice Dictation
         if ctx.input(|i| i.modifiers.ctrl && i.modifiers.shift && i.key_pressed(egui::Key::Space)) {
             if self.state.recorder.is_some() {
                 self.state.stop_recording_and_transcribe();
@@ -78,10 +105,34 @@ impl eframe::App for DictatorApp {
                 self.state.start_recording(to_chat);
             }
         }
+        // 3. Ctrl+1..9 -> Instant section switching
+        if !self.state.command_palette_open {
+            let num_keys = [
+                egui::Key::Num1,
+                egui::Key::Num2,
+                egui::Key::Num3,
+                egui::Key::Num4,
+                egui::Key::Num5,
+                egui::Key::Num6,
+                egui::Key::Num7,
+                egui::Key::Num8,
+                egui::Key::Num9,
+            ];
+            for (idx, key) in num_keys.iter().enumerate() {
+                if ctx.input(|i| i.modifiers.ctrl && !i.modifiers.shift && i.key_pressed(*key)) {
+                    if let Some(sec) = Section::ALL.get(idx) {
+                        self.state.section = *sec;
+                    }
+                }
+            }
+            if self.state.recorder.is_some() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.state.cancel_recording();
+            }
+        }
 
         let palette = self.state.palette();
 
-        // Left Sidebar Panel (exact 220px width + hairline right border)
+        // Left Sidebar Panel (`224px` + hairline right border)
         egui::SidePanel::left("dictator_sidebar_panel")
             .exact_width(SIDEBAR_WIDTH)
             .resizable(false)
@@ -121,7 +172,10 @@ impl eframe::App for DictatorApp {
                 Section::Updates => views::updates::show(ui, &mut self.state, &palette),
             });
 
-        // Floating Toast Notification
+        // Pocket Jarvis Liquid Glass Command Palette (`Ctrl+K`)
+        views::command_palette::show(ctx, &mut self.state, &palette);
+
+        // Floating Liquid Glass Toast Notification
         if let Some((msg, _)) = self.state.toast.clone() {
             let mut dismiss = false;
             widgets::draw_toast(ctx, &palette, &msg, &mut dismiss);
@@ -130,7 +184,7 @@ impl eframe::App for DictatorApp {
             }
         }
 
-        // Floating Borderless Always-On-Top DotScope Mini-HUD (mirrors `DictationHUDPanel`)
+        // Interactive Floating Borderless Always-On-Top DotScope Mini-HUD
         let recording = self.state.recorder.is_some();
         let processing = self.state.dictation_processing;
         if recording || processing {
@@ -146,10 +200,10 @@ impl eframe::App for DictatorApp {
             } else {
                 self.state
                     .lang
-                    .t("Transcribing...", "Расшифровка...")
+                    .t("Transcribing…", "Расшифровка…")
                     .to_string()
             };
-            show_floating_dictation_hud(
+            let hud_action = show_floating_dictation_hud(
                 ctx,
                 &palette,
                 &samples,
@@ -157,12 +211,17 @@ impl eframe::App for DictatorApp {
                 processing,
                 &status_label,
             );
+            match hud_action {
+                HudAction::StopAndTranscribe => self.state.stop_recording_and_transcribe(),
+                HudAction::Cancel => self.state.cancel_recording(),
+                HudAction::None => {}
+            }
         }
 
         // Optional automated screenshot capture (`--screenshot <path.png>`)
         if let Some(target_path) = self.screenshot_path.clone() {
             self.screenshot_frames += 1;
-            if self.screenshot_frames == 8 && !self.screenshot_requested {
+            if self.screenshot_frames == 12 && !self.screenshot_requested {
                 self.screenshot_requested = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
             }
@@ -197,11 +256,12 @@ impl eframe::App for DictatorApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.state.stop_speaking();
         self.state.backend.stop_daemon();
     }
 }
 
-/// Borderless always-on-top floating DotScope pill viewport while recording/transcribing.
+/// Interactive borderless always-on-top Liquid Glass DotScope Mini-HUD.
 fn show_floating_dictation_hud(
     ctx: &egui::Context,
     palette: &DictatorPalette,
@@ -209,37 +269,55 @@ fn show_floating_dictation_hud(
     recording: bool,
     processing: bool,
     status_label: &str,
-) {
+) -> HudAction {
+    let mut action = HudAction::None;
     let id = egui::ViewportId::from_hash_of("dictator_floating_dotscope_hud");
     let builder = egui::ViewportBuilder::default()
         .with_title("Dictator HUD")
         .with_decorations(false)
         .with_always_on_top()
         .with_resizable(false)
-        .with_inner_size(Vec2::new(260.0, 62.0));
+        .with_inner_size(Vec2::new(320.0, 66.0));
 
     ctx.show_viewport_immediate(id, builder, |hud_ctx, _| {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(palette.card)
-                    .corner_radius(CornerRadius::same(18))
-                    .stroke(Stroke::new(1.0_f32, palette.border))
-                    .inner_margin(egui::Margin::symmetric(10, 6)),
+                    .fill(Color32::TRANSPARENT)
+                    .inner_margin(egui::Margin::same(4)),
             )
             .show(hud_ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.allocate_ui(Vec2::new(172.0, 48.0), |ui| {
-                        widgets::dot_scope_visualizer(ui, palette, samples, recording, processing);
+                let hud_resp = widgets::glass_chrome_frame(20.0, palette)
+                    .inner_margin(egui::Margin::symmetric(10, 4))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
+                            ui.allocate_ui(Vec2::new(158.0, 48.0), |ui| {
+                                widgets::dot_scope_visualizer(
+                                    ui, palette, samples, recording, processing,
+                                );
+                            });
+                            ui.label(
+                                egui::RichText::new(status_label)
+                                    .font(FontId::monospace(11.5))
+                                    .color(palette.text),
+                            );
+                            if recording {
+                                if widgets::destructive_solid_button(ui, palette, "■", true)
+                                    .clicked()
+                                {
+                                    action = HudAction::StopAndTranscribe;
+                                }
+                                if widgets::secondary_button(ui, palette, "×", true).clicked() {
+                                    action = HudAction::Cancel;
+                                }
+                            }
+                        });
                     });
-                    ui.label(
-                        egui::RichText::new(status_label)
-                            .font(FontId::monospace(11.5))
-                            .color(palette.text),
-                    );
-                });
+                widgets::paint_glass_highlight(ui.painter(), hud_resp.response.rect, 20.0, palette);
             });
     });
+    action
 }
 
 /// Loads native system sans-serif & monospace fonts with full Latin + Cyrillic
@@ -340,6 +418,7 @@ fn parse_cli_args() -> CliArgs {
         .unwrap_or_else(paths::default_config_path);
     let mut section = None;
     let mut theme_override = None;
+    let mut open_palette = false;
     let mut screenshot_path = None;
 
     while let Some(arg) = args.next() {
@@ -372,6 +451,9 @@ fn parse_cli_args() -> CliArgs {
                     theme_override = Some(t.to_ascii_lowercase());
                 }
             }
+            "--palette" => {
+                open_palette = true;
+            }
             "--screenshot" => {
                 if let Some(p) = args.next() {
                     screenshot_path = Some(PathBuf::from(p));
@@ -384,6 +466,7 @@ fn parse_cli_args() -> CliArgs {
         config_path,
         section,
         theme_override,
+        open_palette,
         screenshot_path,
     }
 }
@@ -401,7 +484,7 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Dictator")
-            .with_inner_size(Vec2::new(980.0, 680.0))
+            .with_inner_size(Vec2::new(1000.0, 700.0))
             .with_min_inner_size(Vec2::new(880.0, 600.0))
             .with_icon(Arc::new(build_app_icon())),
         ..Default::default()

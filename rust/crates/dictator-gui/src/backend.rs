@@ -1,3 +1,4 @@
+use crate::tts::TtsController;
 use async_trait::async_trait;
 use chrono::Utc;
 use dictator::{api, bot, scheduler};
@@ -21,6 +22,22 @@ pub struct PendingApproval {
     pub arguments_pretty: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolTraceState {
+    Running,
+    WaitingApproval,
+    Succeeded,
+    Failed,
+}
+
+#[derive(Debug, Clone)]
+pub struct ToolTraceItem {
+    pub tool: String,
+    pub args_summary: String,
+    pub state: ToolTraceState,
+    pub output_preview: String,
+}
+
 pub enum BackendEvent {
     DaemonStarted {
         bot_running: bool,
@@ -33,6 +50,10 @@ pub enum BackendEvent {
     ChatProgress {
         session: String,
         status: String,
+    },
+    ChatToolEvent {
+        session: String,
+        item: ToolTraceItem,
     },
     ChatReply {
         session: String,
@@ -68,6 +89,9 @@ pub enum BackendEvent {
         message: String,
     },
     MemoryAnswer(String),
+    BriefingReady(String),
+    TtsFinished,
+    TtsError(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,23 +142,72 @@ struct GuiEventSink {
     tx: mpsc::Sender<BackendEvent>,
 }
 
+fn compact_snippet(s: &str, max_chars: usize) -> String {
+    let one_line: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one_line.chars().count() > max_chars {
+        format!("{}…", one_line.chars().take(max_chars).collect::<String>())
+    } else {
+        one_line
+    }
+}
+
 #[async_trait]
 impl EventSink for GuiEventSink {
     async fn emit(&self, event: AgentEvent) {
-        let status = match event {
-            AgentEvent::ToolStarted { tool, .. } => format!("Running tool `{tool}`..."),
-            AgentEvent::ToolFinished { tool, ok, .. } => {
+        let (status, trace) = match event {
+            AgentEvent::ToolStarted { tool, arguments } => {
+                let args_summary = compact_snippet(&arguments.to_string(), 90);
+                (
+                    format!("Running `{tool}`…"),
+                    ToolTraceItem {
+                        tool,
+                        args_summary,
+                        state: ToolTraceState::Running,
+                        output_preview: String::new(),
+                    },
+                )
+            }
+            AgentEvent::ToolApproval {
+                tool,
+                arguments,
+                reason,
+            } => {
+                let args_summary = compact_snippet(&arguments.to_string(), 90);
+                (
+                    format!("Awaiting approval for `{tool}`…"),
+                    ToolTraceItem {
+                        tool,
+                        args_summary,
+                        state: ToolTraceState::WaitingApproval,
+                        output_preview: reason,
+                    },
+                )
+            }
+            AgentEvent::ToolFinished { tool, ok, output } => (
                 if ok {
                     format!("Completed `{tool}`")
                 } else {
-                    format!("Tool `{tool}` returned error")
-                }
-            }
-            AgentEvent::ToolApproval { tool, .. } => format!("Waiting for approval on `{tool}`..."),
+                    format!("`{tool}` returned error")
+                },
+                ToolTraceItem {
+                    tool,
+                    args_summary: String::new(),
+                    state: if ok {
+                        ToolTraceState::Succeeded
+                    } else {
+                        ToolTraceState::Failed
+                    },
+                    output_preview: compact_snippet(&output, 160),
+                },
+            ),
         };
         let _ = self.tx.send(BackendEvent::ChatProgress {
             session: self.session.clone(),
             status,
+        });
+        let _ = self.tx.send(BackendEvent::ChatToolEvent {
+            session: self.session.clone(),
+            item: trace,
         });
     }
 }
@@ -145,6 +218,7 @@ pub struct BackendBridge {
     rx: mpsc::Receiver<BackendEvent>,
     daemon_shutdown: Option<CancellationToken>,
     chat_cancel: Option<CancellationToken>,
+    tts: TtsController,
 }
 
 impl BackendBridge {
@@ -160,6 +234,7 @@ impl BackendBridge {
             rx,
             daemon_shutdown: None,
             chat_cancel: None,
+            tts: TtsController::new(),
         })
     }
 
@@ -169,6 +244,25 @@ impl BackendBridge {
             out.push(ev);
         }
         out
+    }
+
+    pub fn speak(&self, config: Config, text: String) {
+        let tts = self.tts.clone();
+        let tx = self.tx.clone();
+        self.rt.spawn(async move {
+            match tts.speak(&config, &text).await {
+                Ok(()) => {
+                    let _ = tx.send(BackendEvent::TtsFinished);
+                }
+                Err(err) => {
+                    let _ = tx.send(BackendEvent::TtsError(format!("{err:#}")));
+                }
+            }
+        });
+    }
+
+    pub fn stop_speaking(&self) {
+        self.tts.stop();
     }
 
     pub fn start_daemon(&mut self, config: Config) {
@@ -333,6 +427,91 @@ impl BackendBridge {
                     });
                 }
             }
+        });
+    }
+
+    /// Generates an executive "Pocket Jarvis" briefing from current tasks, automations,
+    /// saved memories, and system health. Uses the AI model when configured, with an instant
+    /// offline structured fallback when no API key is set yet.
+    pub fn generate_briefing(
+        &self,
+        config: Config,
+        tasks: Vec<String>,
+        automations: Vec<String>,
+        memories: Vec<String>,
+        system_line: String,
+        lang_ru: bool,
+    ) {
+        let tx = self.tx.clone();
+        self.rt.spawn(async move {
+            let offline_fallback = || {
+                let mut lines = Vec::new();
+                if lang_ru {
+                    lines.push(format!("Сводка Jarvis · {system_line}"));
+                    if tasks.is_empty() {
+                        lines.push("• Открытых задач нет — отличный момент запланировать фокус дня.".to_string());
+                    } else {
+                        lines.push(format!("• Открытые задачи ({}): {}", tasks.len(), tasks.join("; ")));
+                    }
+                    if !automations.is_empty() {
+                        lines.push(format!("• Автоматизации ({}): {}", automations.len(), automations.join("; ")));
+                    }
+                    if !memories.is_empty() {
+                        lines.push(format!("• Свежие факты в памяти: {}", memories.join("; ")));
+                    }
+                } else {
+                    lines.push(format!("Jarvis Briefing · {system_line}"));
+                    if tasks.is_empty() {
+                        lines.push("• No open tasks — clean slate for deep focus.".to_string());
+                    } else {
+                        lines.push(format!("• Open tasks ({}): {}", tasks.len(), tasks.join("; ")));
+                    }
+                    if !automations.is_empty() {
+                        lines.push(format!("• Active automations ({}): {}", automations.len(), automations.join("; ")));
+                    }
+                    if !memories.is_empty() {
+                        lines.push(format!("• Recent memories: {}", memories.join("; ")));
+                    }
+                }
+                lines.join("\n")
+            };
+
+            let has_llm = config.provider == Provider::Ollama || config.resolved_api_key().is_some();
+            if !has_llm {
+                let _ = tx.send(BackendEvent::BriefingReady(offline_fallback()));
+                return;
+            }
+
+            let prompt = if lang_ru {
+                format!(
+                    "Ты — карманный AI-ассистент Dictator (в стиле Джарвиса). Сделай сверхкраткий, бодрый утренний/текущий брифинг на русском (3-5 пунктов, без лишней воды) на основе данных:\nСистема: {system_line}\nОткрытые задачи: {}\nАвтоматизации: {}\nНедавняя память: {}",
+                    if tasks.is_empty() { "нет".to_string() } else { tasks.join("; ") },
+                    if automations.is_empty() { "нет".to_string() } else { automations.join("; ") },
+                    if memories.is_empty() { "нет".to_string() } else { memories.join("; ") },
+                )
+            } else {
+                format!(
+                    "You are Dictator, a concise personal Pocket Jarvis assistant. Give a sharp 3-5 bullet executive briefing based on:\nSystem: {system_line}\nOpen tasks: {}\nActive automations: {}\nRecent memories: {}",
+                    if tasks.is_empty() { "none".to_string() } else { tasks.join("; ") },
+                    if automations.is_empty() { "none".to_string() } else { automations.join("; ") },
+                    if memories.is_empty() { "none".to_string() } else { memories.join("; ") },
+                )
+            };
+
+            if let Ok(runtime) = Runtime::load(config) {
+                if let Ok(agent) = Agent::from_runtime(runtime).await {
+                    let mut history = Vec::new();
+                    let ctx = TurnContext::new(Arc::new(dictator_core::DenyAll));
+                    if let Ok(answer) = agent
+                        .run_with_context(&mut history, &prompt, &ctx)
+                        .await
+                    {
+                        let _ = tx.send(BackendEvent::BriefingReady(answer));
+                        return;
+                    }
+                }
+            }
+            let _ = tx.send(BackendEvent::BriefingReady(offline_fallback()));
         });
     }
 
@@ -534,7 +713,6 @@ impl BackendBridge {
                     }
                 }
             }
-            // Fallback to direct matched facts if no LLM key is configured
             let _ = tx.send(BackendEvent::MemoryAnswer(format!(
                 "Matching memories:\n• {}",
                 context_facts.join("\n• ")

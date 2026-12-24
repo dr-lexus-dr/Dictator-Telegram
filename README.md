@@ -17,29 +17,37 @@
 </p>
 
 <h3 align="center">
-  The full-featured, native <strong>Rust</strong> port of <a href="https://github.com/TelegramMessenger/Dictator">TelegramMessenger/Dictator</a> for <strong>Linux &amp; Windows</strong>.<br/>
-  1-to-1 desktop GUI · Floating DotScope Dictation · Embedded AI Agent · Telegram Bot &amp; <code>tdesktop</code> IPC · MCP · Encrypted Vault.
+  The native <strong>Rust</strong> <strong>Pocket Jarvis</strong> &amp; full port of <a href="https://github.com/TelegramMessenger/Dictator">TelegramMessenger/Dictator</a> for <strong>Linux &amp; Windows</strong>.<br/>
+  Apple HIG Spring Physics &amp; Liquid Glass UI · <code>Ctrl+K</code> Command Palette · Two-Way Voice (Whisper + TTS) · Embedded AI Agent · Telegram Bot &amp; <code>tdesktop</code> IPC · MCP · XChaCha20 Vault.
 </h3>
 
 ---
 
-## Screenshots (Native Rust GUI on Linux & Windows)
+## Screenshots (Apple HIG Native Rust GUI on Linux & Windows)
 
 <table>
   <tr>
-    <td><img src="docs/assets/screenshot-home-dark.png" alt="Dictator Mono Dark — Home" width="100%" /></td>
-    <td><img src="docs/assets/screenshot-home-light.png" alt="Dictator Mono Light — Home" width="100%" /></td>
+    <td><img src="docs/assets/screenshot-home-dark.png" alt="Dictator Apple HIG Dark — Home & Pocket Jarvis" width="100%" /></td>
+    <td><img src="docs/assets/screenshot-home-light.png" alt="Dictator Apple HIG Light — Home & Pocket Jarvis" width="100%" /></td>
   </tr>
   <tr>
-    <td align="center"><b>Home · Dictator Mono Dark</b> (3D Neural Orb, Setup Rail, Status Card)</td>
-    <td align="center"><b>Home · Dictator Mono Light</b> (1-to-1 Monochrome Theme)</td>
+    <td align="center"><b>Home · Apple HIG Dark</b> (Momentum 3D Neural Orb, Pocket Jarvis Briefing, Setup Rail)</td>
+    <td align="center"><b>Home · Apple HIG Light</b> (WCAG 4.5:1+ Palette &amp; Tactile Spring Controls)</td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshot-dictation-dark.png" alt="Dictator Voice Dictation & DotScope" width="100%" /></td>
+    <td><img src="docs/assets/screenshot-palette-dark.png" alt="Pocket Jarvis Liquid Glass Command Palette (Ctrl+K)" width="100%" /></td>
+    <td><img src="docs/assets/screenshot-assistant-dark.png" alt="Pocket Jarvis AI Assistant with Tool Traces & TTS" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Pocket Jarvis · Liquid Glass Command Palette (<code>Ctrl+K</code>)</b> (Spotlight Actions + Inline Prompt)</td>
+    <td align="center"><b>AI Assistant</b> (Live Tool Trace Cards, Markdown Code Copy, Clipboard &amp; Spoken Replies)</td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshot-dictation-dark.png" alt="Dictator Two-Way Voice: DotScope & TTS" width="100%" /></td>
     <td><img src="docs/assets/screenshot-computer-dark.png" alt="Dictator Computer Telemetry & Services" width="100%" /></td>
   </tr>
   <tr>
-    <td align="center"><b>Dictation · Live 60fps DotScope + Floating HUD</b> (cpal + Whisper + AI Cleanup)</td>
+    <td align="center"><b>Dictation &amp; Voice · 60fps DotScope + Floating HUD + TTS</b> (Offline OS Speech &amp; OpenAI Neural Voices)</td>
     <td align="center"><b>Computer · Live CPU/RAM/Disk, Console, Tasks &amp; Audit Journal</b></td>
   </tr>
 </table>
@@ -69,21 +77,17 @@ Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is
 
 ---
 
-## 1-to-1 Desktop GUI (`dictator-gui`)
+## Apple HIG Craft & Pocket Jarvis (`dictator-gui`)
 
-Every screen from Telegram's `LoomScreens/` is faithfully recreated in Rust with smooth spring animations, bilingual **English / Русский** UI, and **Dictator Mono Dark / Mono Light / Color** themes:
+Built following Apple Human Interface Guidelines & spring physics engineering, with bilingual **English / Русский** UI, **Dark / Light / Monochrome / Color** themes, and **Reduce Motion** accessibility:
 
-- **Home** — Hero card with draggable 3D neural particle orb (drag for hidden tips!), live status pill, Start/Stop daemon controls, Setup Journey rail, live Status overview, and OS autostart (`~/.config/autostart` on Linux, Registry Run on Windows).
-- **AI Assistant** — Native desktop chat with multi-session support, live tool execution indicators, one-click Voice input, and interactive **Allow Once / Always Allow / Deny** approval cards for risky tools.
-- **Dictation** — Real-time 60fps **DotScope** dot-matrix oscilloscope powered by `cpal` microphone capture, Whisper API or local CLI (`whisper.cpp` / `faster-whisper`), AI cleanup with digit-preservation guardrail, custom vocabulary, and persistent dictation history.
-- **Model** — Expandable provider cards (OpenAI, OpenRouter, Anthropic, Ollama) with live **Check Connection**, model presets + custom IDs, Automatic Speed, Internet Access, Auto-Approve, and Daily Request limits.
-- **Computer** — Live **CPU / RAM / Disk** telemetry (`sysinfo`), Runtime & Storage steppers, **Take Over** workspace terminal console, Background Services manager, **Tasks & Scheduled Automations** CRUD, and filterable **Activity** audit journal.
-- **Plugins** — One-click **MCP Server** presets (Filesystem, GitHub, Playwright, Fetch) + custom stdio MCP builder, **Sub-Agent** specialist profiles, and **Skills** (`SKILL.md`) inspector.
-- **Memory** — Categorized saved facts (`#preference`, `#project`, `#rule`, etc.), inline Add/Forget, **Ask Memory** synthesis, and Forget Everything.
-- **Telegram** — `@BotFather` token setup, one-time `/pair <code>` owner binding, group chat toggle, Full Access / Approval Mode controls, Blocked Chats, and Telegram Activity log.
-- **Linux / Windows (System)** — Platform-aware capabilities (Shell, Workspace Files, Editing, SSRF Private URL guard), ordered glob Security Policy Rules editor, and Remembered Answers.
-- **Secrets** — Encrypted `XChaCha20-Poly1305` Secret Vault (names masked as `••••••••`).
-- **Updates** — Live GitHub Releases checker and built-in `doctor` system diagnostics.
+- **Real Interruptible Spring Physics & Tactile Feedback** — Critically-damped spring solver (`motion.rs`) preserves live velocity across mid-flight target changes on switches, segmented tabs, sidebar selection capsule, and modal sheets; zero-latency pointer-down press compression (`0.965x`) on buttons; momentum-projected flick physics on the 3D neural orb.
+- **Liquid Glass Floating Chrome** — Dimming scrim, soft elevation shadows, and 1px luminous top specular edge strictly on floating chrome (**`Ctrl+K` Command Palette**, **Interactive Floating DotScope Mini-HUD**, **Toast**, and **Sidebar Status Card**).
+- **Spotlight Command Palette (`Ctrl+K`)** — Fuzzy-search every section and Pocket Jarvis action (*Morning Briefing*, *Ask About Clipboard*, *Start/Stop Dictation*, *Toggle Daemon*, *Toggle TTS*, *Toggle Dark/Light*, *Reduce Motion*) or type any question directly to ask Jarvis immediately. Plus `Ctrl+1..9` instant section shortcuts.
+- **Home & Pocket Jarvis Command Center** — Momentum-driven 3D neural particle orb with synaptic links (flick for tips!), **Daily Briefing** card summarizing open tasks, automations, memories & CPU/RAM (AI-synthesized or instant offline fallback), Setup Journey rail, Status overview, and OS autostart.
+- **Two-Way Voice (Dictation + Jarvis TTS)** — Live 60fps **DotScope** + interactive borderless **Floating Mini-HUD** (`Stop` / `Cancel`), `cpal` mic capture, Whisper API or local CLI (`whisper.cpp` / `faster-whisper`), AI cleanup with digit guard, AND **Jarvis Voice Output (TTS)** supporting zero-dependency offline OS speech (Windows SAPI / Linux `spd-say`/`espeak-ng`) or OpenAI neural `/audio/speech` played natively via `cpal`.
+- **AI Assistant (Generative AI UX)** — Transparent live & attached **Tool Execution Trace** cards, Markdown code-block containers with 1-click **Copy**, per-reply **Copy / Speak / Retry** actions, **Ask Clipboard** context attach, Voice input, and interactive **Allow Once / Always Allow / Deny** approval cards.
+- **Model, Computer, Plugins (MCP/Agents/Skills), Memory (Hybrid Semantic Recall), Telegram, System, Encrypted Secrets Vault, Updates & Diagnostics** — Full control over your entire local AI stack.
 
 ---
 

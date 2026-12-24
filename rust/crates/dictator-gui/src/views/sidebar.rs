@@ -1,42 +1,53 @@
 use crate::icons::{paint_glyph, paint_icon_tile, IconKind};
+use crate::motion::spring_step;
 use crate::state::{search_settings, AppState, Section};
 use crate::theme::{with_alpha, DictatorPalette, SIDEBAR_WIDTH};
 use eframe::egui::{self, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
-/// 1-to-1 reproduction of `settings_sidebar.loom`:
-/// 220px wide, top SearchField (`text@0.07`), grouped sections with animated sliding
-/// selection pill, and bottom 52px rounded-14px animated Status Card with pulsing dot.
+/// Apple HIG Sidebar (`224px` wide):
+/// SearchField with `^K` Command Palette trigger, grouped navigation with
+/// interruptible critically-damped spring selection capsule, pointer-down feedback,
+/// and Liquid Glass bottom Status Card with pulsing live indicator.
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) {
     let lang = state.lang;
     ui.set_min_width(SIDEBAR_WIDTH);
     ui.set_max_width(SIDEBAR_WIDTH);
     ui.spacing_mut().item_spacing = Vec2::ZERO;
 
-    // Top search bar (matching `SearchField` margin top: 14, h: 10, height: 30)
+    // Top search bar + `^K` Command Palette pill
     ui.add_space(14.0);
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(10, 0))
         .show(ui, |ui| {
             egui::Frame::new()
-                .fill(with_alpha(palette.text, 18))
-                .corner_radius(CornerRadius::same(8))
+                .fill(with_alpha(
+                    palette.text,
+                    if palette.is_dark { 20 } else { 15 },
+                ))
+                .corner_radius(CornerRadius::same(9))
+                .stroke(Stroke::new(1.0_f32, palette.border))
                 .inner_margin(egui::Margin::symmetric(8, 5))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
                         paint_glyph(ui.painter(), icon_r, IconKind::Search, palette.secondary);
                         ui.add_space(4.0);
-                        let resp = ui.add(
+                        let field_w = if state.search_query.is_empty() {
+                            (SIDEBAR_WIDTH - 92.0).max(80.0)
+                        } else {
+                            (SIDEBAR_WIDTH - 76.0).max(80.0)
+                        };
+                        let _resp = ui.add(
                             egui::TextEdit::singleline(&mut state.search_query)
                                 .hint_text(
                                     egui::RichText::new(lang.t("Search", "Поиск"))
                                         .color(palette.secondary),
                                 )
                                 .frame(false)
-                                .desired_width(f32::INFINITY),
+                                .desired_width(field_w),
                         );
-                        if !state.search_query.is_empty()
-                            && ui
+                        if !state.search_query.is_empty() {
+                            if ui
                                 .add(
                                     egui::Button::new(
                                         egui::RichText::new("×").color(palette.secondary),
@@ -44,17 +55,49 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     .frame(false),
                                 )
                                 .clicked()
-                        {
-                            state.search_query.clear();
+                            {
+                                state.search_query.clear();
+                            }
+                        } else {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let (pill_r, pill_resp) = ui
+                                        .allocate_exact_size(Vec2::new(26.0, 18.0), Sense::click());
+                                    let bg = if pill_resp.is_pointer_button_down_on() {
+                                        palette.surface_hover
+                                    } else if pill_resp.hovered() {
+                                        palette.surface
+                                    } else {
+                                        palette.card
+                                    };
+                                    ui.painter().rect_filled(pill_r, CornerRadius::same(5), bg);
+                                    ui.painter().rect_stroke(
+                                        pill_r,
+                                        CornerRadius::same(5),
+                                        Stroke::new(1.0_f32, palette.border),
+                                        egui::StrokeKind::Inside,
+                                    );
+                                    ui.painter().text(
+                                        pill_r.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        "^K",
+                                        FontId::monospace(10.0),
+                                        palette.text,
+                                    );
+                                    if pill_resp.clicked() {
+                                        state.open_command_palette();
+                                    }
+                                },
+                            );
                         }
-                        let _ = resp;
                     });
                 });
         });
     ui.add_space(10.0);
 
-    // Reserve 70px at the bottom for the status card
-    let scroll_h = (ui.available_height() - 72.0).max(120.0);
+    // Reserve 74px at the bottom for the status card
+    let scroll_h = (ui.available_height() - 74.0).max(120.0);
 
     egui::ScrollArea::vertical()
         .max_height(scroll_h)
@@ -79,14 +122,20 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         .show(ui, |ui| {
                             for item in results {
                                 let (rect, resp) = ui.allocate_exact_size(
-                                    Vec2::new(SIDEBAR_WIDTH - 20.0, 40.0),
+                                    Vec2::new(SIDEBAR_WIDTH - 20.0, 42.0),
                                     Sense::click(),
                                 );
-                                if resp.hovered() {
+                                if resp.is_pointer_button_down_on() {
                                     ui.painter().rect_filled(
                                         rect,
-                                        CornerRadius::same(8),
-                                        with_alpha(palette.text, 15),
+                                        CornerRadius::same(9),
+                                        with_alpha(palette.text, 24),
+                                    );
+                                } else if resp.hovered() {
+                                    ui.painter().rect_filled(
+                                        rect,
+                                        CornerRadius::same(9),
+                                        with_alpha(palette.text, 14),
                                     );
                                 }
                                 let icon_rect = Rect::from_center_size(
@@ -125,13 +174,12 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 return;
             }
 
-            // Regular grouped navigation list with smooth animated selection pill
+            // Regular grouped navigation list with real interruptible Apple spring capsule
             let groups = Section::groups(lang);
             let row_w = SIDEBAR_WIDTH - 20.0;
             let row_h = 34.0;
             let group_h = 28.0;
 
-            // Compute total height and target Y of the active section
             let mut total_h = 0.0_f32;
             let mut target_y = 0.0_f32;
             for (title, items) in &groups {
@@ -146,17 +194,20 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 }
             }
 
-            let anim_y = ui.ctx().animate_value_with_time(
-                ui.make_persistent_id("dictator_sidebar_selection_y"),
+            let anim_y = spring_step(
+                ui.ctx(),
+                ui.make_persistent_id("dictator_sidebar_spring_y"),
                 target_y,
-                0.18,
+                0.26,
+                1.0,
+                palette.reduce_motion,
             );
 
             let (list_rect, _) =
                 ui.allocate_exact_size(Vec2::new(SIDEBAR_WIDTH, total_h + 6.0), Sense::hover());
             let origin = Pos2::new(list_rect.left() + 10.0, list_rect.top());
 
-            // Draw sliding selection capsule first
+            // Draw spring-gliding selection capsule first
             let sel_rect = Rect::from_min_size(
                 Pos2::new(origin.x, origin.y + anim_y + 2.0),
                 Vec2::new(row_w, 30.0),
@@ -187,11 +238,17 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         Sense::click(),
                     );
                     let selected = state.section == sec;
-                    if !selected && resp.hovered() {
+                    if !selected && resp.is_pointer_button_down_on() {
                         ui.painter().rect_filled(
                             row_rect,
                             CornerRadius::same(10),
-                            with_alpha(palette.text, 15),
+                            with_alpha(palette.text, 24),
+                        );
+                    } else if !selected && resp.hovered() {
+                        ui.painter().rect_filled(
+                            row_rect,
+                            CornerRadius::same(10),
+                            with_alpha(palette.text, 14),
                         );
                     }
                     let icon_rect = Rect::from_center_size(
@@ -219,7 +276,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         label_col,
                     );
 
-                    // Optional badge pill (e.g. pending approval on Assistant, or recording on Dictation)
+                    // Live status badge pills
                     let badge = match sec {
                         Section::Assistant if state.pending_approval.is_some() => Some("1"),
                         Section::Dictation if state.recorder.is_some() => Some("●"),
@@ -233,7 +290,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         let (b_bg, b_fg) = if selected {
                             (palette.accent_text, palette.accent)
                         } else {
-                            (palette.rose, Color32::WHITE)
+                            (palette.destructive_fill, Color32::WHITE)
                         };
                         ui.painter()
                             .rect_filled(b_rect, CornerRadius::same(9), b_bg);
@@ -254,7 +311,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             }
         });
 
-    // Bottom Status Card (exact 52px tall, 14px radius, `text@0.06` fill, pulsing dot, circular Play/Stop)
+    // Bottom Liquid-Glass-accented Status Card (54px tall, 14px radius, top specular hairline)
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         ui.add_space(10.0);
         egui::Frame::new()
@@ -262,14 +319,34 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             .show(ui, |ui| {
                 let card_w = SIDEBAR_WIDTH - 20.0;
                 let (rect, card_resp) =
-                    ui.allocate_exact_size(Vec2::new(card_w, 52.0), Sense::click());
+                    ui.allocate_exact_size(Vec2::new(card_w, 54.0), Sense::click());
+                let fill_alpha = if card_resp.is_pointer_button_down_on() {
+                    28
+                } else if card_resp.hovered() {
+                    22
+                } else {
+                    15
+                };
                 ui.painter().rect_filled(
                     rect,
                     CornerRadius::same(14),
-                    with_alpha(palette.text, if card_resp.hovered() { 22 } else { 15 }),
+                    with_alpha(palette.text, fill_alpha),
+                );
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::same(14),
+                    Stroke::new(1.0_f32, palette.border),
+                    egui::StrokeKind::Inside,
+                );
+                // Top specular highlight
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(rect.left() + 14.0, rect.top() + 1.0),
+                        Pos2::new(rect.right() - 14.0, rect.top() + 1.0),
+                    ],
+                    Stroke::new(1.0_f32, palette.glass_highlight),
                 );
 
-                // Status dot + pulsing halo when active
                 let (dot_color, status_title, status_sub) = if state.daemon_running {
                     (
                         palette.mint,
@@ -300,8 +377,8 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     )
                 };
 
-                let dot_center = Pos2::new(rect.left() + 16.0, rect.top() + 18.0);
-                if state.daemon_running {
+                let dot_center = Pos2::new(rect.left() + 16.0, rect.top() + 19.0);
+                if state.daemon_running && !palette.reduce_motion {
                     let t = ui.input(|i| i.time) as f32;
                     let phase = (t * 0.9).fract();
                     let halo_r = 4.0 + phase * 7.0;
@@ -314,21 +391,21 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 ui.painter().circle_filled(dot_center, 4.0, dot_color);
 
                 ui.painter().text(
-                    Pos2::new(rect.left() + 26.0, rect.top() + 18.0),
+                    Pos2::new(rect.left() + 26.0, rect.top() + 19.0),
                     egui::Align2::LEFT_CENTER,
                     status_title,
                     FontId::proportional(12.5),
                     palette.text,
                 );
                 ui.painter().text(
-                    Pos2::new(rect.left() + 26.0, rect.top() + 35.0),
+                    Pos2::new(rect.left() + 26.0, rect.top() + 36.0),
                     egui::Align2::LEFT_CENTER,
                     status_sub,
                     FontId::proportional(11.0),
                     palette.secondary,
                 );
 
-                // Right circular 28x28 action button
+                // Right circular 28x28 tactile action button
                 let btn_rect = Rect::from_center_size(
                     Pos2::new(rect.right() - 22.0, rect.center().y),
                     Vec2::splat(28.0),
@@ -338,14 +415,28 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     ui.make_persistent_id("sidebar_status_action_btn"),
                     Sense::click(),
                 );
+                let btn_r = if btn_resp.is_pointer_button_down_on() {
+                    13.2
+                } else {
+                    14.0
+                };
                 ui.painter().circle_filled(
                     btn_rect.center(),
-                    14.0,
-                    with_alpha(palette.text, if btn_resp.hovered() { 34 } else { 20 }),
+                    btn_r,
+                    with_alpha(
+                        palette.text,
+                        if btn_resp.is_pointer_button_down_on() {
+                            42
+                        } else if btn_resp.hovered() {
+                            32
+                        } else {
+                            20
+                        },
+                    ),
                 );
                 ui.painter().circle_stroke(
                     btn_rect.center(),
-                    14.0,
+                    btn_r,
                     Stroke::new(1.0_f32, palette.hero_border),
                 );
                 let sym = if state.daemon_running {

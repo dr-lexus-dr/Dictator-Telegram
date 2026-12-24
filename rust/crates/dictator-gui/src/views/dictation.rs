@@ -3,16 +3,16 @@ use crate::icons::IconKind;
 use crate::state::AppState;
 use crate::theme::DictatorPalette;
 use crate::widgets::{
-    destructive_button, dot_scope_visualizer, keycap_pill, page_header, primary_button,
-    row_divider, secondary_button, section_caption, section_note, segmented_control, settings_card,
-    settings_page, settings_row, settings_switch,
+    destructive_button, destructive_solid_button, dot_scope_visualizer, keycap_pill, page_header,
+    primary_button, row_divider, secondary_button, section_caption, section_note,
+    segmented_control, settings_card, settings_page, settings_row, settings_switch,
 };
 use eframe::egui::{self, FontId};
 
-/// 1-to-1 reproduction of `dictation.loom` + `DotScopeMetalView.swift`:
+/// 1-to-1 Dictation & Two-Way Voice Studio:
 /// Live reactive DotScope visualizer, real microphone capture (`cpal`),
 /// Whisper/local transcription, AI cleanup with digit guard, vocabulary,
-/// dictation history, and More Options.
+/// dictation history, AND Pocket Jarvis Voice Output (TTS)!
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) {
     let lang = state.lang;
 
@@ -22,10 +22,10 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             palette,
             IconKind::Waveform,
             palette.dictation,
-            lang.t("Dictation", "Диктовка"),
+            lang.t("Dictation & Voice", "Диктовка и голос"),
             lang.t(
-                "Record your voice, transcribe with Whisper or a local command, optionally clean up with AI, and copy straight to clipboard.",
-                "Записывайте голос, расшифровывайте через Whisper или локальную команду, очищайте с помощью AI и копируйте в буфер обмена.",
+                "Record your voice with live DotScope, transcribe via Whisper or local CLI, clean up with AI, and enable Jarvis spoken replies.",
+                "Записывайте голос с DotScope, расшифровывайте через Whisper или локальный движок и включите голосовые ответы Джарвиса.",
             ),
         );
 
@@ -51,7 +51,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     .as_ref()
                                     .map(|r| r.elapsed_ms() as f32 / 1000.0)
                                     .unwrap_or(0.0);
-                                if destructive_button(
+                                if destructive_solid_button(
                                     ui,
                                     palette,
                                     &format!(
@@ -69,7 +69,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     ui.spinner();
                                     ui.label(
                                         egui::RichText::new(
-                                            lang.t("Transcribing audio...", "Расшифровка аудио..."),
+                                            lang.t("Transcribing audio…", "Расшифровка аудио…"),
                                         )
                                         .font(FontId::proportional(13.0))
                                         .color(palette.secondary),
@@ -128,7 +128,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     });
                 });
 
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
             let mut enabled = state.config.dictation.enabled;
             settings_row(
                 ui,
@@ -143,6 +143,123 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     if settings_switch(ui, palette, &mut enabled) {
                         state.config.dictation.enabled = enabled;
                         state.save_config();
+                    }
+                },
+            );
+        });
+
+        // ─── POCKET JARVIS VOICE OUTPUT (TTS) ───
+        section_caption(
+            ui,
+            palette,
+            lang.t("Jarvis Voice Output (TTS)", "Голосовые ответы (TTS)"),
+        );
+        settings_card(ui, palette, |ui| {
+            let mut voice_replies = state.config.ui.voice_replies;
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Mic, palette.violet)),
+                lang.t(
+                    "Auto-speak assistant replies",
+                    "Озвучивать ответы ассистента",
+                ),
+                lang.t(
+                    "Jarvis reads AI responses and daily briefings aloud automatically",
+                    "Джарвис автоматически читает вслух ответы AI и брифинги",
+                ),
+                |ui| {
+                    if settings_switch(ui, palette, &mut voice_replies) {
+                        state.config.ui.voice_replies = voice_replies;
+                        state.save_config();
+                    }
+                },
+            );
+            row_divider(ui, palette, 54.0);
+
+            let mut tts_idx = if state.config.ui.tts_provider == "openai" {
+                1
+            } else {
+                0
+            };
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Cpu, palette.mint)),
+                lang.t("Voice Engine", "Движок синтеза речи"),
+                lang.t(
+                    "Offline OS speech (Windows SAPI / Linux spd-say) or OpenAI Neural TTS",
+                    "Офлайн-синтез ОС (Windows SAPI / Linux spd-say) или OpenAI Neural TTS",
+                ),
+                |ui| {
+                    if segmented_control(
+                        ui,
+                        palette,
+                        "dictation_tts_engine_seg",
+                        &[lang.t("System", "Система"), "OpenAI"],
+                        &mut tts_idx,
+                    ) {
+                        state.config.ui.tts_provider =
+                            if tts_idx == 1 { "openai" } else { "system" }.to_string();
+                        state.save_config();
+                    }
+                },
+            );
+
+            if state.config.ui.tts_provider == "openai" {
+                row_divider(ui, palette, 54.0);
+                settings_row(
+                    ui,
+                    palette,
+                    Some((IconKind::Sparkles, palette.telegram)),
+                    lang.t("Neural Voice", "Голос OpenAI"),
+                    lang.t(
+                        "Voice model used for /audio/speech playback",
+                        "Выбор голоса для /audio/speech",
+                    ),
+                    |ui| {
+                        egui::ComboBox::from_id_salt("tts_voice_cb")
+                            .selected_text(&state.config.ui.tts_voice)
+                            .show_ui(ui, |ui| {
+                                for v in ["onyx", "alloy", "nova", "shimmer", "echo", "fable"] {
+                                    if ui
+                                        .selectable_label(state.config.ui.tts_voice == v, v)
+                                        .clicked()
+                                    {
+                                        state.config.ui.tts_voice = v.to_string();
+                                        state.save_config();
+                                    }
+                                }
+                            });
+                    },
+                );
+            }
+
+            row_divider(ui, palette, 54.0);
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Play, palette.dictation)),
+                lang.t("Test Voice Output", "Проверить голос"),
+                lang.t(
+                    "Play a quick Jarvis greeting through your speakers",
+                    "Воспроизвести короткое приветствие Джарвиса",
+                ),
+                |ui| {
+                    if state.tts_speaking {
+                        if destructive_solid_button(ui, palette, lang.t("Stop", "Стоп"), true)
+                            .clicked()
+                        {
+                            state.stop_speaking();
+                        }
+                    } else if secondary_button(ui, palette, lang.t("Test Voice", "Тест"), true)
+                        .clicked()
+                    {
+                        let sample = lang.t(
+                            "Dictator Pocket Jarvis is online and ready to assist.",
+                            "Карманный Джарвис Диктатор в сети и готов к работе.",
+                        );
+                        state.speak_text(sample);
                     }
                 },
             );
@@ -172,7 +289,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 );
                 if state.dictation_show_history {
                     for entry in history.iter().take(15) {
-                        row_divider(ui, palette, 14.0);
+                        row_divider(ui, palette, 16.0);
                         let preview = if entry.text.chars().count() > 110 {
                             format!("{}…", entry.text.chars().take(110).collect::<String>())
                         } else {
@@ -197,7 +314,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             }
                         });
                     }
-                    row_divider(ui, palette, 14.0);
+                    row_divider(ui, palette, 16.0);
                     settings_row(
                         ui,
                         palette,
@@ -238,7 +355,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     keycap_pill(ui, palette, &state.config.dictation.shortcut);
                 },
             );
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
             let mut mode_idx = if state.config.dictation.mode == "hold" {
                 1
             } else {
@@ -270,7 +387,11 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
         });
 
         // ─── SPEECH ENGINE SECTION ───
-        section_caption(ui, palette, lang.t("Speech", "Распознавание речи"));
+        section_caption(
+            ui,
+            palette,
+            lang.t("Speech Recognition", "Распознавание речи"),
+        );
         settings_card(ui, palette, |ui| {
             let mut engine_idx = if state.config.transcription.provider == "local" {
                 1
@@ -301,7 +422,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 },
             );
 
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
             if state.config.transcription.provider == "local" {
                 let mut cmd = state
                     .config
@@ -358,7 +479,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 );
             }
 
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
             settings_row(
                 ui,
                 palette,
@@ -406,15 +527,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     }
                 },
             );
-            row_divider(ui, palette, 14.0);
+            row_divider(ui, palette, 16.0);
             egui::Frame::new()
-                .inner_margin(egui::Margin::symmetric(14, 10))
+                .inner_margin(egui::Margin::symmetric(16, 12))
                 .show(ui, |ui| {
                     ui.label(
                         egui::RichText::new(
                             lang.t("Custom vocabulary", "Пользовательский словарь"),
                         )
-                        .font(FontId::proportional(13.0))
+                        .font(FontId::proportional(13.5))
                         .color(palette.text),
                     );
                     ui.label(
@@ -422,7 +543,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             "One term, name, or acronym per line",
                             "По одному термину, имени или аббревиатуре на строку",
                         ))
-                        .font(FontId::proportional(11.5))
+                        .font(FontId::proportional(12.0))
                         .color(palette.secondary),
                     );
                     ui.add_space(6.0);
@@ -465,7 +586,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 },
             );
             if state.dictation_more_options {
-                row_divider(ui, palette, 52.0);
+                row_divider(ui, palette, 54.0);
                 settings_row(
                     ui,
                     palette,
@@ -494,7 +615,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             });
                     },
                 );
-                row_divider(ui, palette, 52.0);
+                row_divider(ui, palette, 54.0);
                 let mut copy_only = state.config.dictation.copy_only;
                 settings_row(
                     ui,

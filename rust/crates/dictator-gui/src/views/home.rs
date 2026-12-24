@@ -8,9 +8,9 @@ use crate::widgets::{
 };
 use eframe::egui::{self, CornerRadius, FontId, Pos2, Sense, Stroke, Vec2};
 
-/// 1-to-1 reproduction of `home.loom`:
-/// Hero card with draggable 3D neural brain orb, tip card, Setup Journey with
-/// vertical progress rail, Status summary card, and Presence/Appearance toggles.
+/// Apple HIG Home view:
+/// Hero card with momentum-driven 3D neural orb, Pocket Jarvis Mission Control & Daily Briefing,
+/// Setup Journey with vertical progress rail, Status summary card, and Appearance/Accessibility settings.
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) {
     let lang = state.lang;
     let model_ready = state.has_model_ready();
@@ -19,30 +19,31 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
     let setup_done = model_ready && (tg_ready || state.daemon_running);
 
     settings_page(ui, palette, |ui| {
-        ui.add_space(16.0);
+        ui.add_space(18.0);
 
-        // ─── HERO CARD (`home-hero`, height 124, cornerRadius 18) ───
-        egui::Frame::new()
+        // ─── HERO CARD (`home-hero`, concentric 20px radius + subtle top highlight) ───
+        let hero_resp = egui::Frame::new()
             .fill(palette.card)
             .corner_radius(CornerRadius::same(HERO_RADIUS as u8))
             .stroke(Stroke::new(1.0_f32, palette.hero_border))
             .inner_margin(egui::Margin {
-                left: 10,
-                right: 16,
-                top: 12,
-                bottom: 12,
+                left: 12,
+                right: 18,
+                top: 14,
+                bottom: 14,
             })
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.set_min_height(100.0);
                 ui.horizontal(|ui| {
-                    // Draggable animated neural brain
+                    // Draggable momentum-physics 3D neural brain
                     let triggered = neural_brain_hero(
                         ui,
                         palette,
                         state.daemon_running || model_ready,
-                        state.chat_busy || state.dictation_processing,
+                        state.chat_busy || state.dictation_processing || state.briefing_busy,
                         &mut state.brain_spin,
+                        &mut state.brain_velocity,
                     );
                     if triggered {
                         if state.tip_visible {
@@ -52,14 +53,14 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         }
                     }
 
-                    ui.add_space(10.0);
+                    ui.add_space(12.0);
 
                     // Title + status badge pill
                     ui.vertical(|ui| {
-                        ui.add_space(18.0);
+                        ui.add_space(16.0);
                         ui.label(
                             egui::RichText::new("Dictator")
-                                .font(FontId::proportional(24.0))
+                                .font(FontId::proportional(25.0))
                                 .strong()
                                 .color(palette.text),
                         );
@@ -100,7 +101,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     let (dot_r, _) =
                                         ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
                                     ui.painter().circle_filled(dot_r.center(), 4.0, dot_col);
-                                    ui.add_space(4.0);
+                                    ui.add_space(5.0);
                                     ui.label(
                                         egui::RichText::new(status_label)
                                             .font(FontId::proportional(12.0))
@@ -138,12 +139,22 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 });
             });
 
+        // Subtle 1px top specular highlight on Hero Card
+        let hr = hero_resp.response.rect;
+        ui.painter().line_segment(
+            [
+                Pos2::new(hr.left() + HERO_RADIUS, hr.top() + 1.0),
+                Pos2::new(hr.right() - HERO_RADIUS, hr.top() + 1.0),
+            ],
+            Stroke::new(1.0_f32, palette.glass_highlight),
+        );
+
         section_note(
             ui,
             palette,
             lang.t(
-                "Drag or click the neural orb to get a tip.",
-                "Потяните или нажмите на нейронную сферу, чтобы получить совет.",
+                "Flick or click the neural orb for a tip · Press Ctrl+K anywhere for Pocket Jarvis.",
+                "Закрутите или нажмите сферу для совета · Ctrl+K в любом месте открывает Pocket Jarvis.",
             ),
         );
 
@@ -157,14 +168,12 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     Some((IconKind::Folder, palette.telegram)),
                     lang.t("Quick Actions", "Быстрые действия"),
                     lang.t(
-                        "Open workspace, config directory, or jump to AI chat",
-                        "Открыть workspace, конфиг или перейти в чат",
+                        "Open workspace, diagnostics, or summon Command Palette",
+                        "Открыть workspace, диагностику или Command Palette",
                     ),
                     |ui| {
-                        if secondary_button(ui, palette, lang.t("Open Chat", "Открыть чат"), true)
-                            .clicked()
-                        {
-                            state.section = Section::Assistant;
+                        if secondary_button(ui, palette, "Ctrl+K", true).clicked() {
+                            state.open_command_palette();
                             state.show_hero_more = false;
                         }
                         if secondary_button(ui, palette, "Workspace", true).clicked() {
@@ -221,6 +230,116 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             ui.add_space(6.0);
         }
 
+        // ─── POCKET JARVIS MISSION CONTROL & DAILY BRIEFING ───
+        section_caption(ui, palette, lang.t("Pocket Jarvis", "Карманный Джарвис"));
+        settings_card(ui, palette, |ui| {
+            let open_tasks = state
+                .runtime
+                .tasks
+                .list(None)
+                .into_iter()
+                .filter(|t| t.status != "done")
+                .count();
+            let active_autos = state
+                .runtime
+                .automations
+                .list()
+                .iter()
+                .filter(|a| a.enabled)
+                .count();
+            let mem_count = state.runtime.memory.list(500).len();
+            let sub = format!(
+                "{open_tasks} {} · {active_autos} {} · {mem_count} {} · CPU {:.0}%",
+                lang.t("open tasks", "задач"),
+                lang.t("automations", "автоматизаций"),
+                lang.t("memories", "в памяти"),
+                state.metrics.cpu_percent,
+            );
+
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Sparkles, palette.violet)),
+                lang.t(
+                    "Command Center & Daily Briefing",
+                    "Командный центр и брифинг",
+                ),
+                &sub,
+                |ui| {
+                    if secondary_button(ui, palette, "Ctrl+K", true).clicked() {
+                        state.open_command_palette();
+                    }
+                    if secondary_button(ui, palette, lang.t("Clipboard", "Буфер"), true).clicked()
+                    {
+                        state.ask_about_clipboard();
+                    }
+                    let brief_lbl = if state.briefing_busy {
+                        lang.t("Generating…", "Готовлю…")
+                    } else {
+                        lang.t("Briefing", "Брифинг")
+                    };
+                    if primary_button(ui, palette, brief_lbl, !state.briefing_busy).clicked() {
+                        state.trigger_briefing();
+                    }
+                },
+            );
+
+            if !state.briefing_text.is_empty() {
+                row_divider(ui, palette, 16.0);
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(16, 12))
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(&state.briefing_text)
+                                    .font(FontId::proportional(13.0))
+                                    .color(palette.text),
+                            )
+                            .selectable(true)
+                            .wrap(),
+                        );
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
+                            if state.tts_speaking {
+                                if secondary_button(
+                                    ui,
+                                    palette,
+                                    lang.t("Stop Audio", "Стоп звук"),
+                                    true,
+                                )
+                                .clicked()
+                                {
+                                    state.stop_speaking();
+                                }
+                            } else if secondary_button(
+                                ui,
+                                palette,
+                                lang.t("Read Aloud", "Озвучить"),
+                                true,
+                            )
+                            .clicked()
+                            {
+                                let text = state.briefing_text.clone();
+                                state.speak_text(&text);
+                            }
+                            if secondary_button(ui, palette, lang.t("Copy", "Копировать"), true)
+                                .clicked()
+                            {
+                                let _ = crate::platform::copy_to_clipboard(&state.briefing_text);
+                                state.show_toast(lang.t("Briefing copied", "Брифинг скопирован"));
+                            }
+                            if secondary_button(ui, palette, lang.t("Dismiss", "Скрыть"), true)
+                                .clicked()
+                            {
+                                state.briefing_text.clear();
+                            }
+                        });
+                    });
+            }
+        });
+
         // ─── SETUP JOURNEY CARD (when not fully configured) ───
         if !setup_done {
             section_caption(ui, palette, lang.t("Get started", "Быстрый старт"));
@@ -236,7 +355,6 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 egui::Frame::new()
                     .inner_margin(egui::Margin::same(16))
                     .show(ui, |ui| {
-                        // Step 1: AI Model
                         journey_step_row(
                             ui,
                             palette,
@@ -273,7 +391,6 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
 
                         journey_rail(ui, palette, model_ready);
 
-                        // Step 2: Telegram Remote Control Bot
                         journey_step_row(
                             ui,
                             palette,
@@ -312,7 +429,6 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
 
                         journey_rail(ui, palette, tg_ready);
 
-                        // Step 3: Start chatting / dictating
                         journey_step_row(
                             ui,
                             palette,
@@ -362,7 +478,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             ) {
                 state.section = Section::Model;
             }
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
 
             let tg_val = if state.daemon_bot_running {
                 lang.t("Connected", "Подключён").to_string()
@@ -381,7 +497,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             ) {
                 state.section = Section::Telegram;
             }
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
 
             let plugins_val = format!(
                 "{} MCP · {} {}",
@@ -399,7 +515,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             ) {
                 state.section = Section::Plugins;
             }
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
 
             let mem_val = format!(
                 "{} {}",
@@ -416,7 +532,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             ) {
                 state.section = Section::Memory;
             }
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
 
             let sec_val = format!(
                 "{}{}",
@@ -439,8 +555,12 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             }
         });
 
-        // ─── SETTINGS / PRESENCE CARD (`home-presence`) ───
-        section_caption(ui, palette, lang.t("Settings", "Настройки"));
+        // ─── APPEARANCE, VOICE & ACCESSIBILITY CARD ───
+        section_caption(
+            ui,
+            palette,
+            lang.t("Appearance & Experience", "Внешний вид и поведение"),
+        );
         settings_card(ui, palette, |ui| {
             let mut is_dark = state.config.ui.theme != "light";
             settings_row(
@@ -449,8 +569,8 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 Some((IconKind::Sun, palette.amber)),
                 lang.t("Dark appearance", "Тёмная тема"),
                 lang.t(
-                    "Switch between Dictator Mono Dark and Mono Light",
-                    "Переключение между Dictator Mono Dark и Mono Light",
+                    "Apple HIG Dark & Light contrast-checked palettes",
+                    "Тёмная и светлая палитры по стандарту Apple HIG",
                 ),
                 |ui| {
                     if settings_switch(ui, palette, &mut is_dark) {
@@ -459,7 +579,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     }
                 },
             );
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
 
             let mut mono = state.config.ui.monochrome;
             settings_row(
@@ -478,7 +598,48 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     }
                 },
             );
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
+
+            let mut voice_replies = state.config.ui.voice_replies;
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Mic, palette.dictation)),
+                lang.t(
+                    "Jarvis voice replies (TTS)",
+                    "Голосовые ответы Джарвиса (TTS)",
+                ),
+                lang.t(
+                    "Automatically speak assistant replies and daily briefings aloud",
+                    "Автоматически озвучивать ответы ассистента и ежедневные брифинги",
+                ),
+                |ui| {
+                    if settings_switch(ui, palette, &mut voice_replies) {
+                        state.config.ui.voice_replies = voice_replies;
+                        state.save_config();
+                    }
+                },
+            );
+            row_divider(ui, palette, 54.0);
+
+            let mut reduce_motion = state.config.ui.reduce_motion;
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Sliders, palette.violet)),
+                lang.t("Reduce motion", "Уменьшение движения"),
+                lang.t(
+                    "Accessibility: replace spring animations and orb rotation with calm static states",
+                    "Доступность: отключает пружинную анимацию и постоянное вращение сферы",
+                ),
+                |ui| {
+                    if settings_switch(ui, palette, &mut reduce_motion) {
+                        state.config.ui.reduce_motion = reduce_motion;
+                        state.save_config();
+                    }
+                },
+            );
+            row_divider(ui, palette, 54.0);
 
             let mut lang_idx = if state.lang == Lang::Ru { 1 } else { 0 };
             settings_row(
@@ -504,7 +665,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     }
                 },
             );
-            row_divider(ui, palette, 52.0);
+            row_divider(ui, palette, 54.0);
 
             let mut login = state.config.ui.open_at_login;
             settings_row(

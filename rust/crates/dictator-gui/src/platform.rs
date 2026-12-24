@@ -98,6 +98,13 @@ pub fn copy_to_clipboard(text: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn read_from_clipboard() -> Result<String> {
+    let mut clipboard = arboard::Clipboard::new().context("clipboard unavailable")?;
+    clipboard
+        .get_text()
+        .context("clipboard does not contain text")
+}
+
 pub fn open_path_or_url(target: &str) -> Result<()> {
     #[cfg(target_os = "windows")]
     {

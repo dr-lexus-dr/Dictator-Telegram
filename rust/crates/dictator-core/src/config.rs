@@ -516,6 +516,14 @@ pub struct UiConfig {
     pub monochrome: bool,
     /// `en` or `ru`.
     pub language: String,
+    /// Apple HIG Reduce Motion accessibility toggle (disables springs & continuous rotation).
+    pub reduce_motion: bool,
+    /// Auto-speak AI assistant replies via TTS ("Pocket Jarvis" voice output).
+    pub voice_replies: bool,
+    /// `system` (offline OS speech synthesis) or `openai` (`/audio/speech`).
+    pub tts_provider: String,
+    /// OpenAI TTS voice (`alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer`).
+    pub tts_voice: String,
     pub open_at_login: bool,
     pub keep_awake: bool,
     pub tray_only: bool,
@@ -532,6 +540,10 @@ impl Default for UiConfig {
             theme: "dark".to_string(),
             monochrome: true,
             language: "en".to_string(),
+            reduce_motion: false,
+            voice_replies: false,
+            tts_provider: "system".to_string(),
+            tts_voice: "onyx".to_string(),
             open_at_login: false,
             keep_awake: false,
             tray_only: false,

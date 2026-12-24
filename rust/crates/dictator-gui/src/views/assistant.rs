@@ -1,30 +1,41 @@
-use crate::backend::ApprovalDecision;
+use crate::backend::{ApprovalDecision, ToolTraceItem, ToolTraceState};
+use crate::i18n::Lang;
 use crate::icons::IconKind;
-use crate::state::{AppState, Section};
-use crate::theme::{with_alpha, DictatorPalette, PAGE_INSET, PAGE_MAX_WIDTH};
+use crate::state::AppState;
+use crate::theme::{with_alpha, DictatorPalette, CARD_RADIUS, PAGE_INSET, PAGE_MAX_WIDTH};
 use crate::widgets::{
-    destructive_button, page_header, primary_button, secondary_button, settings_card,
+    destructive_solid_button, page_header, primary_button, secondary_button, settings_card,
 };
 use dictator_core::session::SessionStore;
-use eframe::egui::{self, CornerRadius, FontId, Stroke, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, FontId, Stroke, Vec2};
 
-/// Native built-in AI Assistant chat bringing Telegram's AI Assistant chat experience
-/// directly to Linux & Windows desktops (with voice input, tool execution progress,
-/// and interactive Allow / Always Allow / Deny approval cards!).
+/// Pocket Jarvis AI Assistant chat built to Apple HIG Generative AI guidelines:
+/// - Transparent live & historical Tool Execution Trace cards
+/// - Interactive Allow Once / Always Allow / Deny approval cards
+/// - Markdown code-block containers with 1-click Copy
+/// - Per-message Copy, Speak (TTS), and Retry controls
+/// - One-click Voice input and Clipboard context attachment
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) {
     let lang = state.lang;
     let avail_w = ui.available_width();
+    let total_h = ui.available_height();
     let content_w = (avail_w - PAGE_INSET * 2.0).clamp(360.0, PAGE_MAX_WIDTH);
     let side = ((avail_w - content_w) * 0.5).max(PAGE_INSET);
+
+    let mut deferred_speak: Option<String> = None;
+    let mut deferred_stop_speak = false;
+    let mut deferred_copy: Option<String> = None;
+    let mut deferred_retry = false;
 
     ui.horizontal(|ui| {
         ui.add_space(side);
         ui.allocate_ui_with_layout(
-            Vec2::new(content_w, ui.available_height()),
+            Vec2::new(content_w, total_h),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
                 ui.set_min_width(content_w);
                 ui.set_max_width(content_w);
+                ui.set_min_height(total_h);
 
                 page_header(
                     ui,
@@ -33,12 +44,12 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     palette.violet,
                     lang.t("AI Assistant", "AI-ассистент"),
                     lang.t(
-                        "Chat directly with your local tool-using agent. Supports files, web, memory, tasks, MCP, and voice.",
-                        "Прямой диалог с агентом. Поддерживает файлы, веб, память, задачи, MCP и голосовой ввод.",
+                        "Pocket Jarvis with local files, web search, memory, tasks, MCP tools, voice input & spoken replies.",
+                        "Карманный Джарвис: файлы, веб-поиск, память, задачи, MCP-инструменты, голос и озвучка ответов.",
                     ),
                 );
 
-                // Session bar
+                // Top session & voice control bar
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
                     egui::ComboBox::from_id_salt("assistant_session_picker")
@@ -50,27 +61,63 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     .clicked()
                                 {
                                     state.chat_session = sess;
+                                    state.chat_live_tools.clear();
                                     state.reload_chat_session();
                                 }
                             }
                         });
 
-                    if secondary_button(ui, palette, lang.t("New Chat", "Новый чат"), !state.chat_busy)
-                        .clicked()
+                    if secondary_button(
+                        ui,
+                        palette,
+                        lang.t("New Chat", "Новый чат"),
+                        !state.chat_busy,
+                    )
+                    .clicked()
                     {
                         let id = format!("gui:{}", &uuid::Uuid::new_v4().simple().to_string()[..6]);
                         state.chat_session = id;
                         state.chat_messages.clear();
+                        state.chat_live_tools.clear();
                         state.reload_chat_session();
                     }
-                    if secondary_button(ui, palette, lang.t("Reset", "Очистить"), !state.chat_busy)
-                        .clicked()
+                    if secondary_button(
+                        ui,
+                        palette,
+                        lang.t("Reset", "Очистить"),
+                        !state.chat_busy,
+                    )
+                    .clicked()
                     {
                         let path = state.runtime.data_dir.join("sessions.json");
                         if let Ok(mut store) = SessionStore::load(path) {
                             let _ = store.reset_session(&state.chat_session);
+                            state.chat_live_tools.clear();
                             state.reload_chat_session();
                             state.show_toast(lang.t("Session cleared", "История очищена"));
+                        }
+                    }
+
+                    if state.tts_speaking {
+                        if destructive_solid_button(
+                            ui,
+                            palette,
+                            lang.t("Stop Audio", "Стоп звук"),
+                            true,
+                        )
+                        .clicked()
+                        {
+                            deferred_stop_speak = true;
+                        }
+                    } else {
+                        let tts_lbl = if state.config.ui.voice_replies {
+                            lang.t("Voice: On", "Озвучка: Вкл")
+                        } else {
+                            lang.t("Voice: Off", "Озвучка: Выкл")
+                        };
+                        if secondary_button(ui, palette, tts_lbl, true).clicked() {
+                            state.config.ui.voice_replies = !state.config.ui.voice_replies;
+                            state.save_config();
                         }
                     }
 
@@ -90,7 +137,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
 
                 ui.add_space(10.0);
 
-                // Interactive Tool Approval Card (if a risky tool requested confirmation!)
+                // Interactive Tool Approval Card
                 if let Some((approval, _)) = &state.pending_approval {
                     let tool = approval.tool.clone();
                     let reason = approval.reason.clone();
@@ -99,7 +146,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
 
                     egui::Frame::new()
                         .fill(palette.card)
-                        .corner_radius(CornerRadius::same(12))
+                        .corner_radius(CornerRadius::same(CARD_RADIUS as u8))
                         .stroke(Stroke::new(1.5_f32, palette.amber))
                         .inner_margin(egui::Margin::same(14))
                         .show(ui, |ui| {
@@ -107,7 +154,10 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             ui.label(
                                 egui::RichText::new(format!(
                                     "{} `{tool}`",
-                                    lang.t("Approval required for tool", "Требуется подтверждение инструмента")
+                                    lang.t(
+                                        "Approval required for tool",
+                                        "Требуется подтверждение инструмента"
+                                    )
                                 ))
                                 .font(FontId::proportional(13.5))
                                 .strong()
@@ -131,10 +181,16 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                             .color(palette.text),
                                     );
                                 });
-                            ui.add_space(8.0);
+                            ui.add_space(10.0);
                             ui.horizontal(|ui| {
-                                if primary_button(ui, palette, lang.t("Allow Once", "Разрешить раз"), true)
-                                    .clicked()
+                                ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
+                                if primary_button(
+                                    ui,
+                                    palette,
+                                    lang.t("Allow Once", "Разрешить раз"),
+                                    true,
+                                )
+                                .clicked()
                                 {
                                     chosen = Some(ApprovalDecision::AllowOnce);
                                 }
@@ -148,8 +204,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                 {
                                     chosen = Some(ApprovalDecision::AllowAlways);
                                 }
-                                if destructive_button(ui, palette, lang.t("Deny", "Отклонить"), true)
-                                    .clicked()
+                                if destructive_solid_button(
+                                    ui,
+                                    palette,
+                                    lang.t("Deny", "Отклонить"),
+                                    true,
+                                )
+                                .clicked()
                                 {
                                     chosen = Some(ApprovalDecision::Deny);
                                 }
@@ -164,46 +225,46 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     ui.add_space(10.0);
                 }
 
-                // Messages area
-                let composer_h = 84.0;
-                let chat_h = (ui.available_height() - composer_h).max(180.0);
+                // Messages transcript card
+                let composer_h = 102.0;
+                let chat_h = (ui.available_height() - composer_h).max(220.0);
 
                 egui::Frame::new()
                     .fill(palette.card)
-                    .corner_radius(CornerRadius::same(12))
-                    .stroke(Stroke::new(1.0_f32, palette.hero_border))
-                    .inner_margin(egui::Margin::same(12))
+                    .corner_radius(CornerRadius::same(CARD_RADIUS as u8))
+                    .stroke(Stroke::new(1.0_f32, palette.border))
+                    .inner_margin(egui::Margin::same(14))
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         ui.set_min_height(chat_h);
                         ui.set_max_height(chat_h);
 
                         egui::ScrollArea::vertical()
-                            .stick_to_bottom(true)
+                            .stick_to_bottom(!state.chat_messages.is_empty())
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                if state.chat_messages.is_empty() {
-                                    ui.add_space(36.0);
+                                if state.chat_messages.is_empty() && !state.chat_busy {
+                                    ui.add_space(56.0);
                                     ui.vertical_centered(|ui| {
                                         ui.label(
                                             egui::RichText::new(lang.t(
-                                                "How can Dictator help you today?",
-                                                "Чем Dictator может помочь сегодня?",
+                                                "How can Jarvis help you today?",
+                                                "Чем Джарвис может помочь сегодня?",
                                             ))
-                                            .font(FontId::proportional(16.0))
+                                            .font(FontId::proportional(17.0))
                                             .strong()
                                             .color(palette.text),
                                         );
                                         ui.add_space(6.0);
                                         ui.label(
                                             egui::RichText::new(lang.t(
-                                                "Try one of these prompts or click the mic to dictate:",
-                                                "Попробуйте один из примеров или нажмите микрофон для голоса:",
+                                                "Choose a starter prompt, attach your clipboard, or press Ctrl+Shift+Space to speak:",
+                                                "Выберите пример, прикрепите буфер обмена или нажмите Ctrl+Shift+Space для голоса:",
                                             ))
                                             .font(FontId::proportional(12.5))
                                             .color(palette.secondary),
                                         );
-                                        ui.add_space(14.0);
+                                        ui.add_space(16.0);
 
                                         let prompts = [
                                             lang.t(
@@ -229,9 +290,18 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                         }
                                     });
                                 } else {
-                                    for (role, text) in &state.chat_messages {
-                                        let is_user = role == "user";
-                                        let is_err = role == "error";
+                                    let msg_count = state.chat_messages.len();
+                                    for (idx, msg) in state.chat_messages.iter().enumerate() {
+                                        let is_user = msg.role == "user";
+                                        let is_err = msg.role == "error";
+                                        let is_last = idx + 1 == msg_count;
+
+                                        // Attached tool traces above assistant reply (Apple HIG transparency)
+                                        if !is_user && !msg.tools.is_empty() {
+                                            render_tool_traces(ui, palette, &msg.tools);
+                                            ui.add_space(4.0);
+                                        }
+
                                         let align = if is_user {
                                             egui::Layout::right_to_left(egui::Align::Min)
                                         } else {
@@ -250,24 +320,72 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                                 .corner_radius(CornerRadius::same(14))
                                                 .inner_margin(egui::Margin::symmetric(14, 10))
                                                 .show(ui, |ui| {
-                                                    ui.set_max_width(content_w * 0.78);
-                                                    ui.add(
-                                                        egui::Label::new(
-                                                            egui::RichText::new(text)
-                                                                .font(FontId::proportional(13.0))
-                                                                .color(fg),
-                                                        )
-                                                        .selectable(true)
-                                                        .wrap(),
+                                                    ui.set_max_width(content_w * 0.80);
+                                                    render_markdown_body(
+                                                        ui,
+                                                        palette,
+                                                        &msg.text,
+                                                        fg,
+                                                        is_user,
+                                                        lang,
+                                                        &mut deferred_copy,
                                                     );
                                                 });
                                         });
-                                        ui.add_space(8.0);
+
+                                        // Apple HIG Output Controls: Copy, Speak, Retry under assistant replies
+                                        if !is_user && !is_err {
+                                            ui.add_space(4.0);
+                                            ui.horizontal(|ui| {
+                                                ui.add_space(4.0);
+                                                ui.spacing_mut().item_spacing = Vec2::new(10.0, 0.0);
+                                                if subtle_inline_action(
+                                                    ui,
+                                                    palette,
+                                                    lang.t("Copy", "Копировать"),
+                                                ) {
+                                                    deferred_copy = Some(msg.text.clone());
+                                                }
+                                                if state.tts_speaking {
+                                                    if subtle_inline_action(
+                                                        ui,
+                                                        palette,
+                                                        lang.t("Stop Audio", "Стоп звук"),
+                                                    ) {
+                                                        deferred_stop_speak = true;
+                                                    }
+                                                } else if subtle_inline_action(
+                                                    ui,
+                                                    palette,
+                                                    lang.t("Speak", "Озвучить"),
+                                                ) {
+                                                    deferred_speak = Some(msg.text.clone());
+                                                }
+                                                if is_last
+                                                    && !state.chat_busy
+                                                    && state.chat_last_user_prompt.is_some()
+                                                    && subtle_inline_action(
+                                                        ui,
+                                                        palette,
+                                                        lang.t("Retry", "Повторить"),
+                                                    )
+                                                {
+                                                    deferred_retry = true;
+                                                }
+                                            });
+                                        }
+
+                                        ui.add_space(10.0);
                                     }
 
+                                    // Live in-flight tool trace cards + specific progress status
                                     if state.chat_busy {
+                                        if !state.chat_live_tools.is_empty() {
+                                            render_tool_traces(ui, palette, &state.chat_live_tools);
+                                            ui.add_space(6.0);
+                                        }
                                         let label = if state.chat_progress.is_empty() {
-                                            lang.t("Thinking...", "Думаю...")
+                                            lang.t("Thinking…", "Думаю…")
                                         } else {
                                             &state.chat_progress
                                         };
@@ -275,7 +393,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                             ui.spinner();
                                             ui.label(
                                                 egui::RichText::new(label)
-                                                    .font(FontId::proportional(12.0))
+                                                    .font(FontId::proportional(12.5))
                                                     .color(palette.secondary),
                                             );
                                         });
@@ -286,13 +404,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
 
                 ui.add_space(10.0);
 
-                // Composer bar
+                // Composer bar with Voice + Clipboard + Input + Send/Stop
                 settings_card(ui, palette, |ui| {
                     egui::Frame::new()
                         .inner_margin(egui::Margin::symmetric(12, 8))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                // Voice dictation button right inside chat
+                                ui.spacing_mut().item_spacing = Vec2::new(6.0, 0.0);
                                 let rec_active = state.recorder.is_some();
                                 let mic_label = if rec_active {
                                     lang.t("Stop ●", "Стоп ●")
@@ -300,7 +418,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     lang.t("Voice", "Голос")
                                 };
                                 let mic_clicked = if rec_active {
-                                    destructive_button(ui, palette, mic_label, true).clicked()
+                                    destructive_solid_button(ui, palette, mic_label, true).clicked()
                                 } else {
                                     secondary_button(
                                         ui,
@@ -318,25 +436,45 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     }
                                 }
 
+                                if secondary_button(
+                                    ui,
+                                    palette,
+                                    lang.t("Clip", "Буфер"),
+                                    !state.chat_busy,
+                                )
+                                .on_hover_text(lang.t(
+                                    "Attach clipboard contents as context",
+                                    "Прикрепить содержимое буфера обмена",
+                                ))
+                                .clicked()
+                                {
+                                    state.ask_about_clipboard();
+                                }
+
                                 let input_resp = ui.add(
                                     egui::TextEdit::singleline(&mut state.chat_input)
                                         .hint_text(
                                             egui::RichText::new(lang.t(
-                                                "Message Dictator...",
-                                                "Напишите сообщение Dictator...",
+                                                "Message Jarvis… (Ctrl+K for commands)",
+                                                "Напишите Джарвису… (Ctrl+K — команды)",
                                             ))
                                             .color(palette.secondary),
                                         )
                                         .frame(false)
-                                        .desired_width((ui.available_width() - 90.0).max(120.0)),
+                                        .desired_width((ui.available_width() - 92.0).max(120.0)),
                                 );
 
                                 let enter_send = input_resp.lost_focus()
                                     && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
                                 if state.chat_busy {
-                                    if destructive_button(ui, palette, lang.t("Stop", "Стоп"), true)
-                                        .clicked()
+                                    if destructive_solid_button(
+                                        ui,
+                                        palette,
+                                        lang.t("Stop", "Стоп"),
+                                        true,
+                                    )
+                                    .clicked()
                                     {
                                         state.backend.cancel_chat();
                                     }
@@ -351,27 +489,8 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     .clicked()
                                         || (enter_send && can_send)
                                     {
-                                        if !state.has_model_ready() {
-                                            state.show_toast(lang.t(
-                                                "Configure an AI provider key in Model first.",
-                                                "Сначала настройте ключ AI-провайдера в разделе Модель.",
-                                            ));
-                                            state.section = Section::Model;
-                                        } else {
-                                            let prompt = state.chat_input.trim().to_string();
-                                            state.chat_input.clear();
-                                            state
-                                                .chat_messages
-                                                .push(("user".to_string(), prompt.clone()));
-                                            state.chat_busy = true;
-                                            state.chat_progress =
-                                                lang.t("Thinking...", "Думаю...").to_string();
-                                            state.backend.send_chat(
-                                                state.config.clone(),
-                                                state.chat_session.clone(),
-                                                prompt,
-                                            );
-                                        }
+                                        let prompt = std::mem::take(&mut state.chat_input);
+                                        state.submit_chat_prompt(prompt);
                                     }
                                 }
                             });
@@ -380,4 +499,166 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             },
         );
     });
+
+    if let Some(text) = deferred_copy {
+        let _ = crate::platform::copy_to_clipboard(&text);
+        state.show_toast(lang.t("Copied to clipboard", "Скопировано в буфер"));
+    }
+    if deferred_stop_speak {
+        state.stop_speaking();
+    } else if let Some(text) = deferred_speak {
+        state.speak_text(&text);
+    }
+    if deferred_retry {
+        if let Some(prompt) = state.chat_last_user_prompt.clone() {
+            state.submit_chat_prompt(prompt);
+        }
+    }
+}
+
+fn subtle_inline_action(ui: &mut egui::Ui, palette: &DictatorPalette, label: &str) -> bool {
+    let resp = ui.add(
+        egui::Button::new(
+            egui::RichText::new(label)
+                .font(FontId::proportional(11.5))
+                .color(palette.secondary),
+        )
+        .frame(false),
+    );
+    resp.clicked()
+}
+
+/// Renders compact Apple-clean Tool Execution Trace pills showing live & finished tools.
+fn render_tool_traces(ui: &mut egui::Ui, palette: &DictatorPalette, traces: &[ToolTraceItem]) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+        for trace in traces {
+            let (badge, badge_col) = match trace.state {
+                ToolTraceState::Running => ("⋯", palette.telegram),
+                ToolTraceState::WaitingApproval => ("!", palette.amber),
+                ToolTraceState::Succeeded => ("✓", palette.mint),
+                ToolTraceState::Failed => ("✗", palette.rose),
+            };
+            egui::Frame::new()
+                .fill(with_alpha(palette.surface, 180))
+                .corner_radius(CornerRadius::same(8))
+                .stroke(Stroke::new(1.0_f32, palette.border))
+                .inner_margin(egui::Margin::symmetric(10, 5))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            egui::RichText::new(badge)
+                                .font(FontId::monospace(11.5))
+                                .strong()
+                                .color(badge_col),
+                        );
+                        ui.label(
+                            egui::RichText::new(&trace.tool)
+                                .font(FontId::monospace(11.5))
+                                .strong()
+                                .color(palette.text),
+                        );
+                        if !trace.args_summary.is_empty() {
+                            ui.label(
+                                egui::RichText::new(&trace.args_summary)
+                                    .font(FontId::monospace(11.0))
+                                    .color(palette.secondary),
+                            );
+                        }
+                        if !trace.output_preview.is_empty()
+                            && matches!(
+                                trace.state,
+                                ToolTraceState::Succeeded | ToolTraceState::Failed
+                            )
+                        {
+                            ui.label(
+                                egui::RichText::new(format!("→ {}", trace.output_preview))
+                                    .font(FontId::proportional(11.0))
+                                    .color(palette.muted),
+                            );
+                        }
+                    });
+                });
+        }
+    });
+}
+
+/// Splits text into prose and fenced code blocks so code renders inside clean
+/// monospace surfaces with a 1-click Copy button.
+fn render_markdown_body(
+    ui: &mut egui::Ui,
+    palette: &DictatorPalette,
+    text: &str,
+    fg: Color32,
+    is_user: bool,
+    lang: Lang,
+    deferred_copy: &mut Option<String>,
+) {
+    let mut is_code = false;
+    for chunk in text.split("```") {
+        let trimmed = chunk.trim();
+        if !trimmed.is_empty() {
+            if is_code {
+                let (code_lang, code_body) = match trimmed.split_once('\n') {
+                    Some((first, rest)) if !first.contains(' ') && first.len() <= 20 => {
+                        (first.trim(), rest)
+                    }
+                    _ => ("code", trimmed),
+                };
+                ui.add_space(4.0);
+                egui::Frame::new()
+                    .fill(if is_user {
+                        with_alpha(palette.accent_text, 24)
+                    } else {
+                        palette.card
+                    })
+                    .corner_radius(CornerRadius::same(8))
+                    .stroke(Stroke::new(1.0_f32, palette.border))
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(code_lang)
+                                    .font(FontId::monospace(10.5))
+                                    .color(if is_user { fg } else { palette.muted }),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if subtle_inline_action(
+                                        ui,
+                                        palette,
+                                        lang.t("Copy", "Копировать"),
+                                    ) {
+                                        *deferred_copy = Some(code_body.to_string());
+                                    }
+                                },
+                            );
+                        });
+                        ui.add_space(4.0);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(code_body)
+                                    .font(FontId::monospace(11.5))
+                                    .color(fg),
+                            )
+                            .selectable(true)
+                            .wrap(),
+                        );
+                    });
+                ui.add_space(4.0);
+            } else {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(trimmed)
+                            .font(FontId::proportional(13.0))
+                            .color(fg),
+                    )
+                    .selectable(true)
+                    .wrap(),
+                );
+            }
+        }
+        is_code = !is_code;
+    }
 }
