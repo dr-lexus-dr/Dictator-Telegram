@@ -1,0 +1,151 @@
+# Конфигурация Dictator (Rust, Linux/Windows).
+# Скопируйте в:
+#   Linux:   ~/.config/dictator/config.toml
+#   Windows: %APPDATA%\dictator\config.toml
+# Либо задайте DICTATOR_CONFIG=/path/to/config.toml или DICTATOR_HOME=/path/to/dir.
+# Шаблон создаётся командой: dictator init
+
+# openai | openrouter | anthropic | ollama
+provider = "openai"
+model = "gpt-4o-mini"
+# base_url = "https://api.openai.com/v1" # необязательный override
+# api_key_env = "OPENAI_API_KEY"         # необязательный override
+# api_key = "sk-..."                     # не рекомендуется; лучше переменную окружения
+# system_prompt = "Ты Dictator, краткий и практичный ассистент."
+
+[agent]
+max_iterations = 8
+max_history_messages = 40
+max_tokens = 2048
+# temperature = 0.7
+request_timeout_secs = 120
+# Максимальная вложенность субагентов (agent_call).
+max_depth = 2
+
+[telegram]
+# Рекомендуется: export DICTATOR_TELEGRAM_BOT_TOKEN=...
+token_env = "DICTATOR_TELEGRAM_BOT_TOKEN"
+# bot_token = "123456:ABC..." # альтернатива, менее безопасно
+# owner_id = 123456789        # иначе привязка через /pair <код> в личке бота
+allow_groups = false
+pairing_ttl_secs = 600
+poll_timeout_secs = 30
+# api_base = "https://api.telegram.org" # локальный Bot API сервер или тесты
+
+[tools]
+enabled = true
+files = true      # list_dir, read_file, write_file
+editing = true    # edit_file, make_dir, move_file, delete_file, search_files
+shell = false     # включайте осознанно: команды идут от вашего пользователя, это не песочница
+web = true        # web_fetch, web_search (SSRF-защита от private/loopback/link-local)
+memory = true     # memory_add/list/search/delete
+tasks = true      # task_* инструменты
+agents = true     # профили субагентов и agent_call
+skills = true     # list_skills, read_skill
+# workspace_dir = "/path/to/workspace" # по умолчанию <каталог данных>/workspace
+shell_timeout_secs = 60
+max_output_bytes = 30000
+max_read_bytes = 200000
+web_fetch_max_bytes = 1000000
+web_timeout_secs = 30
+# web_search_url = "https://html.duckduckgo.com/html/?q={query}"
+allow_private_urls = false # true разрешает fetch локальных/приватных адресов
+
+[memory]
+enabled = true
+max_items = 500
+
+[tasks]
+enabled = true
+
+[agents]
+enabled = true
+
+[skills]
+enabled = true
+# Дополнительные каталоги с навыками: <dir>/<name>/SKILL.md
+dirs = []
+max_skill_bytes = 64000
+
+[automations]
+enabled = true
+tick_secs = 20
+
+[transcription]
+enabled = true
+# openai — OpenAI-совместимый /audio/transcriptions (Whisper), local — внешняя команда.
+provider = "openai"
+model = "whisper-1"
+# base_url = "https://api.openai.com/v1"
+# api_key_env = "OPENAI_API_KEY"
+# api_key = "sk-..."
+# Для provider = "local": {input} заменяется на путь к скачанному файлу.
+# local_command = "whisper --language ru --output-txt --output_dir /tmp {input} && cat /tmp/*.txt"
+timeout_secs = 180
+max_bytes = 26214400
+
+[security]
+# ask — спрашивать перед рискованными инструментами (shell, секреты, MCP и т.п.);
+# auto — разрешать всё, что не запрещено правилами;
+# readonly — разрешать чтение и запись внутри workspace, запрещать остальное.
+approval_mode = "ask"
+full_access = false
+blocked_tools = []
+
+# Правила проверяются по порядку, первое совпадение выигрывает.
+# [[security.rules]]
+# tool = "shell"
+# arg_contains = "rm -rf"
+# action = "deny"   # allow | ask | deny
+#
+# [[security.rules]]
+# tool = "mcp__*"
+# action = "ask"
+
+[api]
+enabled = false
+bind = "127.0.0.1:8787"
+token_env = "DICTATOR_API_TOKEN"
+# token = "длинный-случайный-секрет"
+# Без токена API разрешено только на loopback-адресе.
+allow_unauthenticated_loopback = true
+
+[mcp]
+enabled = false
+# Примеры stdio MCP-серверов (инструменты появятся как mcp__<server>__<tool>):
+# [[mcp.servers]]
+# name = "filesystem"
+# command = "npx"
+# args = ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/workspace"]
+# enabled = true
+# timeout_secs = 30
+# [mcp.servers.env]
+# SOME_TOKEN = "..."
+
+[dictation]
+enabled = true
+shortcut = "Ctrl+Shift+Space"
+mode = "tap"              # tap | hold
+language = "auto"
+clean_up_with_ai = true
+vocabulary = ""
+microphone = "System Default"
+sounds = true
+sound_volume = 0.5
+hud_position = "top"
+copy_only = false
+restore_clipboard = true
+history_limit = 50
+
+[ui]
+theme = "dark"            # dark | light
+monochrome = true
+language = "en"           # en | ru
+open_at_login = false
+keep_awake = false
+tray_only = false
+auto_speed = true
+fast_model = "gpt-4o-mini"
+review_reports = false
+daily_request_limit = 0
+auto_check_updates = true

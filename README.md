@@ -1,0 +1,233 @@
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Dictator for Linux & Windows — Rust Port of TelegramMessenger/Dictator" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/dr-lexus-dr/Dictator-Telegram/actions/workflows/rust-release.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/dr-lexus-dr/Dictator-Telegram/rust-release.yml?style=for-the-badge&label=CI%20%26%20Release" alt="CI Status" />
+  </a>
+  <a href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases">
+    <img src="https://img.shields.io/github/v/release/dr-lexus-dr/Dictator-Telegram?style=for-the-badge&color=299EE8" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/Rust-1.89%2B-orange?style=for-the-badge&logo=rust" alt="Rust 1.89+" />
+  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-111111?style=for-the-badge" alt="Linux & Windows" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-30D158?style=for-the-badge" alt="MIT License" />
+  </a>
+</p>
+
+<h3 align="center">
+  The full-featured, native <strong>Rust</strong> port of <a href="https://github.com/TelegramMessenger/Dictator">TelegramMessenger/Dictator</a> for <strong>Linux &amp; Windows</strong>.<br/>
+  1-to-1 desktop GUI · Floating DotScope Dictation · Embedded AI Agent · Telegram Bot &amp; <code>tdesktop</code> IPC · MCP · Encrypted Vault.
+</h3>
+
+---
+
+## Screenshots (Native Rust GUI on Linux & Windows)
+
+<table>
+  <tr>
+    <td><img src="docs/assets/screenshot-home-dark.png" alt="Dictator Mono Dark — Home" width="100%" /></td>
+    <td><img src="docs/assets/screenshot-home-light.png" alt="Dictator Mono Light — Home" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Home · Dictator Mono Dark</b> (3D Neural Orb, Setup Rail, Status Card)</td>
+    <td align="center"><b>Home · Dictator Mono Light</b> (1-to-1 Monochrome Theme)</td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshot-dictation-dark.png" alt="Dictator Voice Dictation & DotScope" width="100%" /></td>
+    <td><img src="docs/assets/screenshot-computer-dark.png" alt="Dictator Computer Telemetry & Services" width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Dictation · Live 60fps DotScope + Floating HUD</b> (cpal + Whisper + AI Cleanup)</td>
+    <td align="center"><b>Computer · Live CPU/RAM/Disk, Console, Tasks &amp; Audit Journal</b></td>
+  </tr>
+</table>
+
+> Want to integrate Dictator directly with **Telegram Desktop (`tdesktop`)** on Linux & Windows? See our local IPC bridge spec: **[`docs/tdesktop-ipc.md`](docs/tdesktop-ipc.md)** (`/v1/status`, `/v1/command`, `/v1/chat`).
+
+---
+
+## Why Dictator-Rust?
+
+Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is an awesome local AI assistant — **but it is strictly macOS-only** (SwiftUI/AppKit + Apple Virtualization + Xcode 26).
+
+**Dictator (Rust)** brings the entire experience — **1-to-1 monochrome desktop GUI, interactive neural orb, DotScope voice dictation, multi-provider LLM agent, Telegram remote control bot, MCP plugins, persistent memory, cron automations, and encrypted secrets vault** — natively to **Linux (X11 & Wayland)** and **Windows (10/11)** as fast, zero-runtime-dependency Rust binaries.
+
+| Feature | Official Dictator (macOS) | Dictator Rust (Linux & Windows) |
+| --- | :---: | :---: |
+| **OS Support** | macOS 14+ only | **Linux (X11/Wayland) & Windows 10/11** |
+| **Native Desktop GUI** | SwiftUI / Loom (Mono Dark & Light) | **1-to-1 Native Rust GUI (`dictator-gui`)** — exact Mono Dark/Light palette, 220px sidebar, sliding selection pill, draggable neural brain, 60fps DotScope |
+| **Built-in AI Assistant Chat** | Inside Telegram macOS | **Native Desktop Chat + Telegram Bot + CLI + HTTP API** |
+| **Voice Dictation + AI Cleanup** | AVFoundation + Whisper | **Cross-platform `cpal` mic capture + Whisper API / Local CLI + AI cleanup with digit-protection guard** |
+| **LLM Providers** | OpenRouter / OpenAI / Anthropic / Local | **OpenAI, OpenRouter, Anthropic, Ollama, Custom OpenAI-compatible** |
+| **Telegram Remote Control Bot** | Long polling + `/pair` + approvals | **Full Bot API long polling, `/pair <code>`, voice/media intake, inline Allow/Deny approvals** |
+| **MCP Servers & Skills** | Stdio MCP + plugins | **Persistent stdio MCP client (`mcp__<server>__<tool>`), presets, `SKILL.md` skills, specialist sub-agents** |
+| **Long-Term Memory & Tasks** | JSON + Recall | **Persistent `memory.json` + Ask Memory synthesis + `tasks.json` + Cron/Daily/Interval automations** |
+| **Security & Secrets Vault** | Keychain + Policy Engine | **XChaCha20-Poly1305 Vault (`0600` key, AAD-bound) + `ask`/`auto`/`readonly` + glob rules + SSRF guard** |
+| **Runtime Footprint** | Debian VM (4+ GB RAM) | **~15–40 MB RAM native Rust binaries (`dictator` & `dictator-gui`)** |
+
+---
+
+## 1-to-1 Desktop GUI (`dictator-gui`)
+
+Every screen from Telegram's `LoomScreens/` is faithfully recreated in Rust with smooth spring animations, bilingual **English / Русский** UI, and **Dictator Mono Dark / Mono Light / Color** themes:
+
+- **Home** — Hero card with draggable 3D neural particle orb (drag for hidden tips!), live status pill, Start/Stop daemon controls, Setup Journey rail, live Status overview, and OS autostart (`~/.config/autostart` on Linux, Registry Run on Windows).
+- **AI Assistant** — Native desktop chat with multi-session support, live tool execution indicators, one-click Voice input, and interactive **Allow Once / Always Allow / Deny** approval cards for risky tools.
+- **Dictation** — Real-time 60fps **DotScope** dot-matrix oscilloscope powered by `cpal` microphone capture, Whisper API or local CLI (`whisper.cpp` / `faster-whisper`), AI cleanup with digit-preservation guardrail, custom vocabulary, and persistent dictation history.
+- **Model** — Expandable provider cards (OpenAI, OpenRouter, Anthropic, Ollama) with live **Check Connection**, model presets + custom IDs, Automatic Speed, Internet Access, Auto-Approve, and Daily Request limits.
+- **Computer** — Live **CPU / RAM / Disk** telemetry (`sysinfo`), Runtime & Storage steppers, **Take Over** workspace terminal console, Background Services manager, **Tasks & Scheduled Automations** CRUD, and filterable **Activity** audit journal.
+- **Plugins** — One-click **MCP Server** presets (Filesystem, GitHub, Playwright, Fetch) + custom stdio MCP builder, **Sub-Agent** specialist profiles, and **Skills** (`SKILL.md`) inspector.
+- **Memory** — Categorized saved facts (`#preference`, `#project`, `#rule`, etc.), inline Add/Forget, **Ask Memory** synthesis, and Forget Everything.
+- **Telegram** — `@BotFather` token setup, one-time `/pair <code>` owner binding, group chat toggle, Full Access / Approval Mode controls, Blocked Chats, and Telegram Activity log.
+- **Linux / Windows (System)** — Platform-aware capabilities (Shell, Workspace Files, Editing, SSRF Private URL guard), ordered glob Security Policy Rules editor, and Remembered Answers.
+- **Secrets** — Encrypted `XChaCha20-Poly1305` Secret Vault (names masked as `••••••••`).
+- **Updates** — Live GitHub Releases checker and built-in `doctor` system diagnostics.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Interfaces["Interfaces (Linux & Windows)"]
+    GUI["dictator-gui\n(Native Rust UI + DotScope)"]
+    CLI["dictator CLI\n(ask / chat / run / daemon)"]
+    TG["Telegram Bot\n(Long Polling + /pair + Inline Approvals)"]
+    API["Local HTTP API\n(axum 127.0.0.1:8787)"]
+  end
+
+  subgraph Core["dictator-core (Shared Rust Engine)"]
+    AGENT["Tool-Using Agent Loop\n(OpenAI / OpenRouter / Anthropic / Ollama)"]
+    POLICY["Security Policy & Approver\n(ask / auto / readonly + glob rules)"]
+    TOOLS["Workspace Tools & Web (SSRF Guard)\n+ Optional Shell"]
+    MCP["MCP Stdio Client\n(mcp__server__tool)"]
+    STT["Audio Capture (cpal) &\nTranscription (Whisper / Local)"]
+    STORES["Stores: Memory · Tasks · Agents\nAutomations · Journal · XChaCha20 Vault"]
+  end
+
+  GUI --> AGENT
+  CLI --> AGENT
+  TG --> AGENT
+  API --> AGENT
+  AGENT --> POLICY
+  POLICY --> TOOLS
+  POLICY --> MCP
+  AGENT --> STORES
+  GUI --> STT
+  TG --> STT
+```
+
+---
+
+## Quick Start (30 Seconds)
+
+### Download Prebuilt Release (Linux & Windows)
+
+Download the latest archive from **[GitHub Releases](https://github.com/dr-lexus-dr/Dictator-Telegram/releases)**:
+- **Linux (`x86_64`)**: `dictator-linux-x86_64.tar.gz` — contains `dictator-gui` + `dictator`
+- **Windows (`x86_64`)**: `dictator-windows-x86_64.zip` — contains `dictator-gui.exe` + `dictator.exe`
+
+#### Linux
+```bash
+tar -xzf dictator-linux-x86_64.tar.gz
+cd dictator-linux-x86_64
+chmod +x dictator dictator-gui
+
+# Launch the native 1-to-1 desktop GUI:
+./dictator-gui
+
+# Or use the CLI / headless daemon:
+./dictator init
+export OPENAI_API_KEY="sk-..."
+./dictator doctor
+./dictator ask "Hello Dictator!"
+```
+
+#### Windows (PowerShell)
+```powershell
+Expand-Archive .\dictator-windows-x86_64.zip -DestinationPath .
+cd .\dictator-windows-x86_64
+
+# Launch the native 1-to-1 desktop GUI:
+.\dictator-gui.exe
+
+# Or use the CLI:
+.\dictator.exe init
+$env:OPENAI_API_KEY = "sk-..."
+.\dictator.exe doctor
+.\dictator.exe ask "Hello Dictator!"
+```
+
+### Build From Source
+
+Requirements: **Rust 1.89+**. On Linux, install `pkg-config libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl-dev`.
+
+```bash
+git clone https://github.com/dr-lexus-dr/Dictator-Telegram.git
+cd Dictator-Telegram/rust
+
+# Build both native GUI and headless CLI/daemon:
+cargo build --release --locked -p dictator -p dictator-gui
+
+# Run GUI:
+./target/release/dictator-gui
+
+# Run CLI / Telegram Bot / Daemon:
+./target/release/dictator daemon
+```
+
+---
+
+## CLI Commands & Local HTTP API
+
+| Command | Description |
+| --- | --- |
+| `dictator gui` | Launch `dictator-gui` native desktop application |
+| `dictator init [--force]` | Create `config.toml`, data directory, and jailed workspace |
+| `dictator doctor` | Offline diagnostic check of config, keys, workspace, and stores |
+| `dictator ask <prompt>` | One-shot prompt (reads STDIN if empty) |
+| `dictator chat [--session <name>]` | Interactive terminal REPL with persistent history |
+| `dictator bot` | Start Telegram remote-control bot (`DICTATOR_TELEGRAM_BOT_TOKEN`) |
+| `dictator serve` | Start local `axum` HTTP API (`127.0.0.1:8787`, optional Bearer auth) |
+| `dictator scheduler` | Run cron / interval / daily automations loop |
+| `dictator daemon` | Run HTTP API + Automation Scheduler + Telegram Bot together |
+
+Full configuration template: [`rust/config.example.toml`](rust/config.example.toml).
+
+---
+
+## Security Model
+
+- **Workspace Jailing:** File tools only accept relative paths and reject `..` traversal, absolute paths, and symlink escapes outside `<data>/workspace`.
+- **Opt-In Shell:** Disabled by default (`tools.shell = false`) and gated by policy rules + interactive approval (GUI modal, CLI prompt, or Telegram inline buttons).
+- **SSRF Protection:** `web_fetch` & `web_search` block loopback, RFC1918 private networks, link-local/cloud metadata IPs, and unsafe redirects by default.
+- **Encrypted Secrets Vault:** Secrets are encrypted with **XChaCha20-Poly1305** using a random 24-byte nonce, secret name as AAD, and a 256-bit key stored with `0600` permissions.
+- **Owner-Only Telegram Pairing:** Unpaired users are silently ignored; pairing requires a one-time expiring `/pair <code>` sent in a private chat.
+
+See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+---
+
+## Roadmap
+
+- [x] `dictator-core` embedded Rust agent, 4 LLM providers, 30+ tools, MCP, Vault, Cron, Telegram Bot
+- [x] `dictator-gui` 1-to-1 cross-platform native GUI for Linux & Windows (Mono Dark/Light, EN/RU, DotScope, Neural Orb)
+- [x] Automated GitHub Actions CI & Releases for `linux-x86_64` and `windows-x86_64`
+- [ ] System tray icon & global OS-wide push-to-talk hotkey (`global-hotkey` + `tray-icon`)
+- [ ] Built-in `whisper-rs` offline ONNX/GGML speech recognition (zero external binaries)
+- [ ] Local vector embeddings & Deep Memory semantic recall
+- [ ] Linux `.AppImage` / `.deb` / Flatpak and Windows `.msi` / `winget` installers
+
+---
+
+## Contributing & License
+
+Contributions, bug reports, MCP presets, and translations are warmly welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Licensed under the **[MIT License](LICENSE)**. Inspired by [TelegramMessenger/Dictator](https://github.com/TelegramMessenger/Dictator).
+
+<p align="center">
+  If Dictator saves you time on Linux or Windows, consider giving it a ⭐ on GitHub!
+</p>

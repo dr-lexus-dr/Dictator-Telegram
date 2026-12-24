@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a bug in Dictator CLI, Telegram Bot, or Desktop GUI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Linux (Wayland)
+        - Linux (X11)
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - dictator-gui (Desktop App)
+        - dictator (CLI / Daemon)
+        - Telegram Bot
+        - Voice Dictation
+        - MCP / Tools
+        - Local HTTP API
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Steps to reproduce and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `dictator doctor` (redact any tokens/keys)
+      render: text

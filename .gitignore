@@ -1,0 +1,13 @@
+# Rust build artifacts
+target/
+/rust/target/
+/rust/dist/
+
+# Local runtime data and secrets
+.dictator/
+*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp

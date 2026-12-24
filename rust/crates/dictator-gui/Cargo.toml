@@ -1,0 +1,32 @@
+[package]
+name = "dictator-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native cross-platform Rust GUI for Dictator (Linux & Windows) — 1-to-1 desktop port of TelegramMessenger/Dictator"
+
+[[bin]]
+name = "dictator-gui"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+arboard = "3"
+async-trait.workspace = true
+chrono.workspace = true
+cpal = "0.15"
+dictator = { path = "../dictator" }
+dictator-core = { path = "../dictator-core" }
+dirs.workspace = true
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+hound = "3.5"
+image = { version = "0.25", default-features = false, features = ["png"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo = "0.33"
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true

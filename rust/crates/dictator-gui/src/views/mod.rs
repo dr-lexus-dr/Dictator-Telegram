@@ -1,0 +1,12 @@
+pub mod assistant;
+pub mod computer;
+pub mod dictation;
+pub mod home;
+pub mod memory;
+pub mod model;
+pub mod plugins;
+pub mod secrets;
+pub mod sidebar;
+pub mod system;
+pub mod telegram;
+pub mod updates;

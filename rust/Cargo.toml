@@ -1,0 +1,43 @@
+[workspace]
+resolver = "2"
+members = ["crates/dictator-core", "crates/dictator", "crates/dictator-gui"]
+
+[workspace.package]
+version = "0.4.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/dr-lexus-dr/Dictator-Telegram"
+rust-version = "1.89"
+
+[workspace.dependencies]
+anyhow = "1"
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+dirs = "5"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "io-util", "io-std", "process", "fs", "net"] }
+tokio-util = "0.7"
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+regex = "1"
+url = "2"
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+getrandom = "0.2"
+sha2 = "0.10"
+hex = "0.4"
+walkdir = "2"
+globset = "0.4"
+axum = { version = "0.7", features = ["http1", "json", "tokio"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
