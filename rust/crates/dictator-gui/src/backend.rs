@@ -476,7 +476,10 @@ impl BackendBridge {
                 lines.join("\n")
             };
 
-            let has_llm = config.provider == Provider::Ollama || config.resolved_api_key().is_some();
+            let has_llm = config.provider == Provider::Ollama
+                || config.resolved_api_key().is_some()
+                || (config.provider == Provider::Codex
+                    && dictator_core::llm::codex::is_codex_cli_available());
             if !has_llm {
                 let _ = tx.send(BackendEvent::BriefingReady(offline_fallback()));
                 return;
@@ -621,6 +624,41 @@ impl BackendBridge {
     pub fn check_provider_connection(&self, provider: Provider, base_url: String, api_key: String) {
         let tx = self.tx.clone();
         self.rt.spawn(async move {
+            // OpenAI Codex works either with an API key (Responses API) OR with local `codex` CLI + ChatGPT OAuth!
+            if provider == Provider::Codex && api_key.trim().is_empty() {
+                let (ok, message) = tokio::task::spawn_blocking(|| {
+                    if let Some(ver) = dictator_core::llm::codex::detect_codex_cli_version() {
+                        if dictator_core::llm::codex::has_codex_oauth_file() {
+                            (
+                                true,
+                                format!("OpenAI Codex CLI ready ({ver} · ChatGPT OAuth detected)"),
+                            )
+                        } else {
+                            (
+                                true,
+                                format!(
+                                    "OpenAI Codex CLI found ({ver}) — run `codex login` if not signed in"
+                                ),
+                            )
+                        }
+                    } else {
+                        (
+                            false,
+                            "Codex CLI not found. Install `npm i -g @openai/codex && codex login` or enter OPENAI_API_KEY."
+                                .to_string(),
+                        )
+                    }
+                })
+                .await
+                .unwrap_or((false, "Failed to probe Codex CLI".to_string()));
+                let _ = tx.send(BackendEvent::ProviderCheckResult {
+                    provider,
+                    ok,
+                    message,
+                });
+                return;
+            }
+
             let base = if base_url.trim().is_empty() {
                 provider.default_base_url().to_string()
             } else {

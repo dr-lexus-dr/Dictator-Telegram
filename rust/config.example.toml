@@ -5,9 +5,11 @@
 # Либо задайте DICTATOR_CONFIG=/path/to/config.toml или DICTATOR_HOME=/path/to/dir.
 # Шаблон создаётся командой: dictator init
 
-# openai | openrouter | anthropic | ollama
+# openai | codex | openrouter | anthropic | ollama
 provider = "openai"
 model = "gpt-4o-mini"
+# Для OpenAI Codex: provider = "codex", model = "gpt-5.3-codex"
+# Работает через OPENAI_API_KEY (Responses API /v1/responses) ИЛИ без ключа через локальный `codex login` CLI!
 # base_url = "https://api.openai.com/v1" # необязательный override
 # api_key_env = "OPENAI_API_KEY"         # необязательный override
 # api_key = "sk-..."                     # не рекомендуется; лучше переменную окружения
@@ -37,6 +39,7 @@ enabled = true
 files = true      # list_dir, read_file, write_file
 editing = true    # edit_file, make_dir, move_file, delete_file, search_files
 shell = false     # включайте осознанно: команды идут от вашего пользователя, это не песочница
+codex = true      # встроенный инструмент codex_exec (делегирование задач локальному OpenAI Codex CLI с подтверждением)
 web = true        # web_fetch, web_search (SSRF-защита от private/loopback/link-local)
 memory = true     # memory_add/list/search/delete
 tasks = true      # task_* инструменты

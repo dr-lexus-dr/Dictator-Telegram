@@ -534,10 +534,10 @@ fn render_tool_traces(ui: &mut egui::Ui, palette: &DictatorPalette, traces: &[To
         ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
         for trace in traces {
             let (badge, badge_col) = match trace.state {
-                ToolTraceState::Running => ("⋯", palette.telegram),
+                ToolTraceState::Running => ("...", palette.telegram),
                 ToolTraceState::WaitingApproval => ("!", palette.amber),
-                ToolTraceState::Succeeded => ("✓", palette.mint),
-                ToolTraceState::Failed => ("✗", palette.rose),
+                ToolTraceState::Succeeded => ("OK", palette.mint),
+                ToolTraceState::Failed => ("ERR", palette.rose),
             };
             egui::Frame::new()
                 .fill(with_alpha(palette.surface, 180))

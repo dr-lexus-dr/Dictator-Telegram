@@ -55,7 +55,11 @@ impl ToolRegistry {
     }
 
     fn add_workspace_tools(&mut self, config: &Config, workspace: Workspace) -> Result<()> {
-        if !config.tools.files && !config.tools.editing && !config.tools.shell {
+        if !config.tools.files
+            && !config.tools.editing
+            && !config.tools.shell
+            && !config.tools.codex
+        {
             return Ok(());
         }
         if config.tools.files {
@@ -71,6 +75,12 @@ impl ToolRegistry {
         }
         if config.tools.editing {
             self.add_editing_tools(workspace.clone());
+        }
+        if config.tools.codex {
+            self.insert(Arc::new(CodexExecTool {
+                workspace: workspace.clone(),
+                timeout_secs: config.tools.shell_timeout_secs.max(180),
+            }));
         }
         if config.tools.shell {
             self.insert(Arc::new(ShellTool {
@@ -1736,6 +1746,135 @@ impl Tool for WriteFileTool {
             content.len(),
             self.workspace.relative(&target)
         ))
+    }
+}
+
+struct CodexExecTool {
+    workspace: Workspace,
+    timeout_secs: u64,
+}
+
+#[async_trait]
+impl Tool for CodexExecTool {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "codex_exec".into(),
+            description:
+                "Delegate a coding, refactoring, or debugging task to the local OpenAI Codex CLI (`codex exec`) inside the workspace. Requires `@openai/codex` installed and signed in (`codex login` or OPENAI_API_KEY)."
+                    .into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "prompt": {
+                        "type": "string",
+                        "description": "Clear engineering task description for OpenAI Codex."
+                    },
+                    "model": {
+                        "type": "string",
+                        "description": "Optional Codex model override (e.g. gpt-5.3-codex, gpt-5.2-codex, codex-mini-latest)."
+                    },
+                    "sandbox": {
+                        "type": "string",
+                        "enum": ["read-only", "workspace-write"],
+                        "description": "Codex sandbox mode. Defaults to workspace-write."
+                    }
+                },
+                "required": ["prompt"],
+                "additionalProperties": false
+            }),
+        }
+    }
+
+    async fn call(&self, args: Value) -> Result<String> {
+        use tokio::io::AsyncWriteExt;
+
+        let prompt = required_str(&args, "prompt")?;
+        if prompt.trim().is_empty() {
+            bail!("`prompt` must not be empty");
+        }
+        let model = args
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let sandbox = match args.get("sandbox").and_then(Value::as_str) {
+            Some("read-only") => "read-only",
+            _ => "workspace-write",
+        };
+
+        let out_file = std::env::temp_dir().join(format!(
+            "dictator-codex-tool-{}.txt",
+            uuid::Uuid::new_v4().simple()
+        ));
+
+        let mut cmd = crate::llm::codex::codex_command();
+        cmd.arg("exec")
+            .arg("--skip-git-repo-check")
+            .arg("--sandbox")
+            .arg(sandbox)
+            .arg("--output-last-message")
+            .arg(&out_file);
+        if let Some(m) = model {
+            cmd.arg("-m").arg(m);
+        }
+        cmd.arg("-")
+            .current_dir(&self.workspace.root)
+            .env("DICTATOR_WORKSPACE", &self.workspace.root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+
+        let mut child = cmd.spawn().context(
+            "failed to start `codex` CLI — install `@openai/codex` and sign in with `codex login`",
+        )?;
+
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(prompt.as_bytes()).await;
+            let _ = stdin.shutdown().await;
+        }
+
+        let output = match tokio::time::timeout(
+            Duration::from_secs(self.timeout_secs),
+            child.wait_with_output(),
+        )
+        .await
+        {
+            Ok(Ok(out)) => out,
+            Ok(Err(err)) => {
+                let _ = std::fs::remove_file(&out_file);
+                return Err(err).context("failed to wait for `codex` process");
+            }
+            Err(_) => {
+                let _ = std::fs::remove_file(&out_file);
+                bail!("`codex_exec` timed out after {} seconds", self.timeout_secs);
+            }
+        };
+
+        let last_msg = std::fs::read_to_string(&out_file).ok();
+        let _ = std::fs::remove_file(&out_file);
+
+        let mut result = String::new();
+        match output.status.code() {
+            Some(code) => result.push_str(&format!("exit_code: {code}\n")),
+            None => result.push_str("exit_code: terminated by signal\n"),
+        }
+        if let Some(msg) = last_msg.filter(|s| !s.trim().is_empty()) {
+            result.push_str("codex_summary:\n");
+            result.push_str(msg.trim());
+            result.push('\n');
+        } else if !output.stdout.is_empty() {
+            result.push_str("stdout:\n");
+            result.push_str(&String::from_utf8_lossy(&output.stdout));
+            if !result.ends_with('\n') {
+                result.push('\n');
+            }
+        }
+        if !output.status.success() && !output.stderr.is_empty() {
+            result.push_str("stderr:\n");
+            result.push_str(&String::from_utf8_lossy(&output.stderr));
+        }
+        Ok(truncate_bytes(&result, self.workspace.max_output_bytes))
     }
 }
 

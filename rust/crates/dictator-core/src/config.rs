@@ -12,6 +12,7 @@ pub const EXAMPLE_CONFIG: &str = include_str!("../../../config.example.toml");
 pub enum Provider {
     #[default]
     Openai,
+    Codex,
     Openrouter,
     Anthropic,
     Ollama,
@@ -21,11 +22,12 @@ impl Provider {
     pub fn parse(s: &str) -> Result<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "openai" => Ok(Provider::Openai),
+            "codex" | "openai-codex" => Ok(Provider::Codex),
             "openrouter" => Ok(Provider::Openrouter),
             "anthropic" | "claude" => Ok(Provider::Anthropic),
             "ollama" => Ok(Provider::Ollama),
             other => bail!(
-                "unknown provider '{other}' (expected openai, openrouter, anthropic or ollama)"
+                "unknown provider '{other}' (expected openai, codex, openrouter, anthropic or ollama)"
             ),
         }
     }
@@ -33,6 +35,7 @@ impl Provider {
     pub fn default_base_url(self) -> &'static str {
         match self {
             Provider::Openai => "https://api.openai.com/v1",
+            Provider::Codex => "https://api.openai.com/v1",
             Provider::Openrouter => "https://openrouter.ai/api/v1",
             Provider::Anthropic => "https://api.anthropic.com/v1",
             Provider::Ollama => "http://127.0.0.1:11434/v1",
@@ -42,6 +45,7 @@ impl Provider {
     pub fn default_api_key_env(self) -> Option<&'static str> {
         match self {
             Provider::Openai => Some("OPENAI_API_KEY"),
+            Provider::Codex => Some("OPENAI_API_KEY"),
             Provider::Openrouter => Some("OPENROUTER_API_KEY"),
             Provider::Anthropic => Some("ANTHROPIC_API_KEY"),
             Provider::Ollama => None,
@@ -51,6 +55,7 @@ impl Provider {
     pub fn as_str(self) -> &'static str {
         match self {
             Provider::Openai => "openai",
+            Provider::Codex => "codex",
             Provider::Openrouter => "openrouter",
             Provider::Anthropic => "anthropic",
             Provider::Ollama => "ollama",
@@ -60,6 +65,7 @@ impl Provider {
     pub fn display_name(self) -> &'static str {
         match self {
             Provider::Openai => "OpenAI",
+            Provider::Codex => "OpenAI Codex",
             Provider::Openrouter => "OpenRouter",
             Provider::Anthropic => "Anthropic",
             Provider::Ollama => "Ollama (Local)",
@@ -69,6 +75,7 @@ impl Provider {
     pub fn all() -> &'static [Provider] {
         &[
             Provider::Openai,
+            Provider::Codex,
             Provider::Openrouter,
             Provider::Anthropic,
             Provider::Ollama,
@@ -83,6 +90,14 @@ impl Provider {
                 "gpt-4.1",
                 "gpt-4.1-mini",
                 "o3-mini",
+            ],
+            Provider::Codex => &[
+                "gpt-5.3-codex",
+                "gpt-5.2-codex",
+                "gpt-5.1-codex",
+                "gpt-5-codex",
+                "codex-mini-latest",
+                "o4-mini",
             ],
             Provider::Openrouter => &[
                 "anthropic/claude-sonnet-4",
@@ -208,6 +223,7 @@ pub struct ToolsConfig {
     pub files: bool,
     pub editing: bool,
     pub shell: bool,
+    pub codex: bool,
     pub web: bool,
     pub memory: bool,
     pub tasks: bool,
@@ -230,6 +246,7 @@ impl Default for ToolsConfig {
             files: true,
             editing: true,
             shell: false,
+            codex: true,
             web: true,
             memory: true,
             tasks: true,

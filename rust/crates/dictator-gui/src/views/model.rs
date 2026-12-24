@@ -38,17 +38,35 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 let is_active = state.config.provider == prov;
                 let expanded = state.expanded_provider == Some(prov);
                 let subtitle = if is_active {
-                    format!(
-                        "{} · {}",
-                        lang.t("In use", "Активен"),
-                        state.config.resolved_base_url()
+                    if prov == Provider::Codex && state.config.resolved_api_key().is_none() {
+                        format!(
+                            "{} · {}",
+                            lang.t("In use", "Активен"),
+                            lang.t(
+                                "Local Codex CLI (ChatGPT OAuth)",
+                                "Локальный Codex CLI (ChatGPT OAuth)"
+                            )
+                        )
+                    } else {
+                        format!(
+                            "{} · {}",
+                            lang.t("In use", "Активен"),
+                            state.config.resolved_base_url()
+                        )
+                    }
+                } else if prov == Provider::Codex {
+                    lang.t(
+                        "Responses API (gpt-5.3-codex) or local `codex login`",
+                        "Responses API (gpt-5.3-codex) или локальный `codex login`",
                     )
+                    .to_string()
                 } else {
                     prov.default_base_url().to_string()
                 };
 
                 let icon_col = match prov {
                     Provider::Openai => palette.mint,
+                    Provider::Codex => palette.telegram,
                     Provider::Openrouter => palette.violet,
                     Provider::Anthropic => palette.amber,
                     Provider::Ollama => palette.computer,
@@ -69,11 +87,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             lang.t("Use", "Выбрать")
                         };
                         if is_active && !expanded {
-                            ui.label(
-                                egui::RichText::new("✓")
-                                    .font(FontId::proportional(14.0))
-                                    .strong()
-                                    .color(palette.mint),
+                            let (chk_r, _) =
+                                ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+                            crate::icons::paint_glyph(
+                                ui.painter(),
+                                chk_r,
+                                IconKind::Check,
+                                palette.mint,
                             );
                         }
                         if secondary_button(ui, palette, btn_lbl, true).clicked() {
@@ -126,15 +146,39 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                             .font(FontId::proportional(12.0))
                                             .color(palette.secondary),
                                     );
+                                    let hint = if prov == Provider::Codex {
+                                        lang.t(
+                                            "OPENAI_API_KEY (or leave blank to use `codex login` CLI)",
+                                            "OPENAI_API_KEY (или оставьте пустым для `codex login`)",
+                                        )
+                                    } else {
+                                        prov.default_api_key_env().unwrap_or("API key")
+                                    };
                                     ui.add(
                                         egui::TextEdit::singleline(&mut state.provider_key_draft)
                                             .password(true)
                                             .desired_width(f32::INFINITY)
-                                            .hint_text(
-                                                prov.default_api_key_env().unwrap_or("API key"),
-                                            ),
+                                            .hint_text(hint),
                                     );
                                 });
+                            }
+                            if prov == Provider::Codex {
+                                let status_hint = if dictator_core::llm::codex::has_codex_oauth_file() {
+                                    lang.t(
+                                        "Local ChatGPT Codex OAuth detected (~/.codex/auth.json) — works without an API key via `codex` CLI.",
+                                        "Обнаружен локальный ChatGPT Codex OAuth (~/.codex/auth.json) — работает без API-ключа через `codex` CLI.",
+                                    )
+                                } else {
+                                    lang.t(
+                                        "Enter OPENAI_API_KEY for Responses API (`gpt-5.3-codex`), or install `@openai/codex` and run `codex login`.",
+                                        "Введите OPENAI_API_KEY для Responses API (`gpt-5.3-codex`) или установите `@openai/codex` и выполните `codex login`.",
+                                    )
+                                };
+                                ui.label(
+                                    egui::RichText::new(status_hint)
+                                        .font(FontId::proportional(11.5))
+                                        .color(palette.secondary),
+                                );
                             }
                             ui.horizontal(|ui| {
                                 if primary_button(
@@ -202,9 +246,9 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
 
         if let Some((ok, msg)) = &state.provider_check_status {
             if *ok {
-                section_note(ui, palette, &format!("✓ {msg}"));
+                section_note(ui, palette, &format!("OK · {msg}"));
             } else {
-                section_error(ui, palette, &format!("✗ {msg}"));
+                section_error(ui, palette, &format!("Error · {msg}"));
             }
         }
         section_note(

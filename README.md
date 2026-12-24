@@ -68,7 +68,7 @@ Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is
 | **Native Desktop GUI** | SwiftUI / Loom (Mono Dark & Light) | **1-to-1 Native Rust GUI (`dictator-gui`)** — exact Mono Dark/Light palette, 220px sidebar, sliding selection pill, draggable neural brain, 60fps DotScope |
 | **Built-in AI Assistant Chat** | Inside Telegram macOS | **Native Desktop Chat + Telegram Bot + CLI + HTTP API** |
 | **Voice Dictation + AI Cleanup** | AVFoundation + Whisper | **Cross-platform `cpal` mic capture + Whisper API / Local CLI + AI cleanup with digit-protection guard** |
-| **LLM Providers** | OpenRouter / OpenAI / Anthropic / Local | **OpenAI, OpenRouter, Anthropic, Ollama, Custom OpenAI-compatible** |
+| **LLM Providers** | OpenRouter / OpenAI / Anthropic / Local | **OpenAI, OpenAI Codex (Responses API + local `codex login` OAuth), OpenRouter, Anthropic, Ollama** |
 | **Telegram Remote Control Bot** | Long polling + `/pair` + approvals | **Full Bot API long polling, `/pair <code>`, voice/media intake, inline Allow/Deny approvals** |
 | **MCP Servers & Skills** | Stdio MCP + plugins | **Persistent stdio MCP client (`mcp__<server>__<tool>`), presets, `SKILL.md` skills, specialist sub-agents** |
 | **Long-Term Memory & Tasks** | JSON + Recall | **Persistent `memory.json` + Ask Memory synthesis + `tasks.json` + Cron/Daily/Interval automations** |
@@ -103,7 +103,7 @@ flowchart LR
   end
 
   subgraph Core["dictator-core (Shared Rust Engine)"]
-    AGENT["Tool-Using Agent Loop\n(OpenAI / OpenRouter / Anthropic / Ollama)"]
+    AGENT["Tool-Using Agent Loop\n(OpenAI / Codex / OpenRouter / Anthropic / Ollama)"]
     POLICY["Security Policy & Approver\n(ask / auto / readonly + glob rules)"]
     TOOLS["Workspace Tools & Web (SSRF Guard)\n+ Optional Shell"]
     MCP["MCP Stdio Client\n(mcp__server__tool)"]

@@ -278,6 +278,22 @@ async fn cmd_doctor(cli: &Cli) -> Result<()> {
 
     if config.provider == Provider::Ollama {
         println!("API-ключ: не требуется для ollama");
+    } else if config.provider == Provider::Codex {
+        if let Some(source) = config.api_key_source() {
+            println!("OpenAI Codex: Responses API ({source})");
+        } else if let Some(ver) = dictator_core::llm::codex::detect_codex_cli_version() {
+            let oauth = if dictator_core::llm::codex::has_codex_oauth_file() {
+                "ChatGPT OAuth найден"
+            } else {
+                "выполните `codex login`"
+            };
+            println!("OpenAI Codex: локальный CLI ({ver}, {oauth})");
+        } else {
+            issues += 1;
+            println!(
+                "[ОШИБКА] OpenAI Codex не настроен: установите OPENAI_API_KEY или `@openai/codex` + `codex login`"
+            );
+        }
     } else if let Some(source) = config.api_key_source() {
         println!("API-ключ: задан ({source})");
     } else {
@@ -408,7 +424,11 @@ async fn cmd_doctor(cli: &Cli) -> Result<()> {
                     }
                 }
                 Err(err) => {
-                    if config.provider == Provider::Ollama || config.api_key_source().is_some() {
+                    if config.provider == Provider::Ollama
+                        || config.api_key_source().is_some()
+                        || (config.provider == Provider::Codex
+                            && dictator_core::llm::codex::is_codex_cli_available())
+                    {
                         issues += 1;
                         println!("[ОШИБКА] Агент не инициализируется: {err:#}");
                     }

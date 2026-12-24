@@ -272,6 +272,7 @@ fn default_asks(tool: &str) -> bool {
     matches!(
         tool,
         "shell"
+            | "codex_exec"
             | "secret_get"
             | "secret_set"
             | "secret_delete"

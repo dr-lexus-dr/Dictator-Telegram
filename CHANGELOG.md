@@ -2,6 +2,16 @@
 
 All notable changes to **Dictator (Rust — Linux & Windows)** are documented in this file.
 
+## [0.6.0] - 2026-12-24
+
+### Added
+- **First-Class OpenAI Codex Support (`Provider::Codex`, `llm/codex.rs`)**:
+  - **Dual-Mode Engine**:
+    1. **Native OpenAI Responses API (`/v1/responses`)** when `OPENAI_API_KEY` is configured — supports `gpt-5.3-codex`, `gpt-5.2-codex`, `gpt-5.1-codex`, `gpt-5-codex`, `codex-mini-latest`, and full `function_call` / `function_call_output` tool loops.
+    2. **Local OpenAI Codex CLI (`codex exec`)** when no API key is configured — works directly with your ChatGPT Plus / Pro OAuth login (`~/.codex/auth.json` via `codex login`) with zero extra API billing!
+  - **Built-in `codex_exec` Tool (`tools.codex = true`)**: Delegate autonomous coding/refactoring tasks to local OpenAI Codex CLI right from **AI Assistant**, **Telegram Bot**, or **Automations** — gated under `ask` approval policy by default (`Allow Once` / `Always Allow` / `Deny`).
+  - **Model GUI & `doctor` Diagnostics**: Live detection of local `codex` CLI version and `~/.codex/auth.json` OAuth state inside `dictator-gui` (`Model → OpenAI Codex → Check Connection`) and `dictator doctor`.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added

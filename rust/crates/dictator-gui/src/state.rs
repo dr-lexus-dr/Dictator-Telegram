@@ -165,12 +165,12 @@ pub fn search_settings(query: &str, lang: Lang) -> Vec<SearchResultItem> {
         SearchResultItem {
             title: lang.t("AI Model & Providers", "Модель AI и провайдеры"),
             subtitle: lang.t(
-                "OpenAI, OpenRouter, Anthropic, Ollama",
-                "OpenAI, OpenRouter, Anthropic, Ollama",
+                "OpenAI, OpenAI Codex, OpenRouter, Anthropic, Ollama",
+                "OpenAI, OpenAI Codex, OpenRouter, Anthropic, Ollama",
             ),
             section: Section::Model,
             keywords:
-                "model llm gpt claude openai openrouter anthropic ollama api key internet speed",
+                "model llm gpt codex claude openai openrouter anthropic ollama api key internet speed",
         },
         SearchResultItem {
             title: lang.t("Computer & System Metrics", "Компьютер и ресурсы"),
@@ -566,7 +566,10 @@ impl AppState {
     }
 
     pub fn has_model_ready(&self) -> bool {
-        self.config.provider == Provider::Ollama || self.config.resolved_api_key().is_some()
+        self.config.provider == Provider::Ollama
+            || self.config.resolved_api_key().is_some()
+            || (self.config.provider == Provider::Codex
+                && dictator_core::llm::codex::is_codex_cli_available())
     }
 
     pub fn has_telegram_token(&self) -> bool {
@@ -805,9 +808,22 @@ impl AppState {
             self.config.model
         ));
         lines.push(format!(
-            "API Key: {}",
+            "API Key / Auth: {}",
             if self.config.provider == Provider::Ollama {
-                "Not required (local)".to_string()
+                "Not required (local Ollama)".to_string()
+            } else if self.config.provider == Provider::Codex {
+                if let Some(src) = self.config.api_key_source() {
+                    format!("Responses API ({src})")
+                } else if let Some(ver) = dictator_core::llm::codex::detect_codex_cli_version() {
+                    let oauth = if dictator_core::llm::codex::has_codex_oauth_file() {
+                        "ChatGPT OAuth detected"
+                    } else {
+                        "run `codex login`"
+                    };
+                    format!("Local Codex CLI ({ver}, {oauth})")
+                } else {
+                    "MISSING — enter OPENAI_API_KEY or install `@openai/codex`".to_string()
+                }
             } else {
                 self.config
                     .api_key_source()

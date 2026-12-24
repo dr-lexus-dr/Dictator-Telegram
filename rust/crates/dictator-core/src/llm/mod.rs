@@ -1,4 +1,5 @@
 pub mod anthropic;
+pub mod codex;
 pub mod openai;
 
 use crate::config::{Config, Provider};
@@ -74,7 +75,7 @@ pub trait LlmClient: Send + Sync {
 pub fn create_llm(config: &Config) -> Result<Arc<dyn LlmClient>> {
     let base = config.resolved_base_url();
     let key = config.resolved_api_key();
-    if config.provider != Provider::Ollama && key.is_none() {
+    if config.provider != Provider::Ollama && config.provider != Provider::Codex && key.is_none() {
         let hint = config
             .api_key_env_name()
             .map(|name| format!(" Set {name} or put api_key into config."))
@@ -82,6 +83,11 @@ pub fn create_llm(config: &Config) -> Result<Arc<dyn LlmClient>> {
         bail!(
             "API key for provider '{}' is not set.{hint}",
             config.provider.as_str()
+        );
+    }
+    if config.provider == Provider::Codex && key.is_none() && !codex::is_codex_cli_available() {
+        bail!(
+            "OpenAI Codex requires either OPENAI_API_KEY (for Responses API) or the local `codex` CLI (`npm i -g @openai/codex && codex login`)."
         );
     }
 
@@ -95,6 +101,13 @@ pub fn create_llm(config: &Config) -> Result<Arc<dyn LlmClient>> {
 
     Ok(match config.provider {
         Provider::Anthropic => Arc::new(anthropic::AnthropicClient::new(http, base, key)),
+        Provider::Codex => Arc::new(codex::CodexClient::new(
+            http,
+            base,
+            key,
+            config.tools.resolved_workspace_dir(),
+            config.agent.request_timeout_secs.max(120),
+        )),
         Provider::Openai | Provider::Openrouter | Provider::Ollama => {
             Arc::new(openai::OpenAiClient::new(http, base, key))
         }
