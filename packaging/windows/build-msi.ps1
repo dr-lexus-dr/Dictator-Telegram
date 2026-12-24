@@ -20,6 +20,7 @@ if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
 Write-Host "Building MSI: $OutMsi"
 wix build `
     -arch x64 `
+    -pdbtype none `
     -d "ProductVersion=$Version" `
     -d "BinDir=$ResolvedBin" `
     -d "RepoRoot=$RepoRoot" `
