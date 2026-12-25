@@ -60,10 +60,21 @@ pub fn paint_icon_tile(
     palette: &DictatorPalette,
     selected: bool,
 ) {
-    let radius = (rect.width() * 0.27).round().max(5.0);
+    let radius = (rect.width() * 0.28).round().max(6.0) as u8;
     let bg = palette.tile_bg(accent_color, selected);
-    let ink = palette.tile_ink(selected);
-    painter.rect_filled(rect, CornerRadius::same(radius as u8), bg);
+    let ink = palette.tile_ink_for(accent_color, selected);
+    painter.rect_filled(rect, CornerRadius::same(radius), bg);
+    if !selected && !palette.monochrome {
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(radius),
+            Stroke::new(
+                1.0_f32,
+                crate::theme::with_alpha(accent_color, if palette.is_dark { 58 } else { 42 }),
+            ),
+            egui::StrokeKind::Inside,
+        );
+    }
     paint_glyph(painter, rect.shrink(rect.width() * 0.22), icon, ink);
 }
 

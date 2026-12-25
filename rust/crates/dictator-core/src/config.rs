@@ -633,7 +633,7 @@ impl Default for UiConfig {
     fn default() -> Self {
         Self {
             theme: "dark".to_string(),
-            monochrome: true,
+            monochrome: false,
             language: "en".to_string(),
             reduce_motion: false,
             voice_replies: false,
