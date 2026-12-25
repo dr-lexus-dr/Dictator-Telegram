@@ -560,16 +560,7 @@ fn sanitized_args(tool: &str, args: &Value) -> Value {
 }
 
 fn redact_secrets(runtime: &Runtime, text: &str) -> String {
-    let mut output = text.to_string();
-    for name in runtime.secrets.list() {
-        if let Ok(secret) = runtime.secrets.get(&name) {
-            let secret = secret.trim();
-            if secret.len() >= 4 && output.contains(secret) {
-                output = output.replace(secret, "<secret>");
-            }
-        }
-    }
-    output
+    runtime.secrets.redact_text(text)
 }
 
 fn journal(

@@ -197,14 +197,5 @@ async fn deliver_telegram(runtime: &Runtime, item: &Automation, output: &str) ->
 }
 
 fn redact_result(runtime: &Runtime, text: &str) -> String {
-    let mut output = text.to_string();
-    for name in runtime.secrets.list() {
-        if let Ok(secret) = runtime.secrets.get(&name) {
-            let secret = secret.trim();
-            if secret.len() >= 4 && output.contains(secret) {
-                output = output.replace(secret, "<secret>");
-            }
-        }
-    }
-    output
+    runtime.secrets.redact_text(text)
 }

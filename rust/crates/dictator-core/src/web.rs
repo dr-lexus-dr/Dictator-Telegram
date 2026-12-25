@@ -257,20 +257,29 @@ fn is_private_v6(ip: Ipv6Addr) -> bool {
         || mapped_private
 }
 
+fn cached_regex(slot: &'static std::sync::OnceLock<Regex>, pattern: &str) -> &'static Regex {
+    slot.get_or_init(|| Regex::new(pattern).expect("static regex must compile"))
+}
+
 fn strip_html(html: &str) -> String {
-    let mut without_blocks = html.to_string();
-    for pattern in [
-        r"(?is)<script\b[^>]*>.*?</script>",
-        r"(?is)<style\b[^>]*>.*?</style>",
-        r"(?is)<noscript\b[^>]*>.*?</noscript>",
-    ] {
-        let block = Regex::new(pattern).unwrap();
-        without_blocks = block.replace_all(&without_blocks, " ").into_owned();
-    }
-    let tags = Regex::new(r"(?is)<[^>]+>").unwrap();
+    static RE_SCRIPT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_STYLE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_NOSCRIPT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_TAGS: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_WS: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_LINES: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+
+    let script = cached_regex(&RE_SCRIPT, r"(?is)<script\b[^>]*>.*?</script>");
+    let style = cached_regex(&RE_STYLE, r"(?is)<style\b[^>]*>.*?</style>");
+    let noscript = cached_regex(&RE_NOSCRIPT, r"(?is)<noscript\b[^>]*>.*?</noscript>");
+    let tags = cached_regex(&RE_TAGS, r"(?is)<[^>]+>");
+    let whitespace = cached_regex(&RE_WS, r"[ \t\r\f\v]+");
+    let lines = cached_regex(&RE_LINES, r"\n\s*\n+");
+
+    let without_blocks = script.replace_all(html, " ");
+    let without_blocks = style.replace_all(&without_blocks, " ");
+    let without_blocks = noscript.replace_all(&without_blocks, " ");
     let text = tags.replace_all(&without_blocks, " ");
-    let whitespace = Regex::new(r"[ \t\r\f\v]+").unwrap();
-    let lines = Regex::new(r"\n\s*\n+").unwrap();
     let normalized = whitespace.replace_all(&text, " ");
     let normalized = lines.replace_all(&normalized, "\n");
     let decoded = decode_entities(normalized.trim());
@@ -293,10 +302,17 @@ fn collapse_ws(text: &str) -> String {
 }
 
 fn parse_search_results(html: &str, limit: usize) -> Vec<(String, String, String)> {
-    let anchor = Regex::new(r#"(?is)<a\b([^>]*)>(.*?)</a>"#).unwrap();
-    let href = Regex::new(r#"(?is)\bhref\s*=\s*["']([^"']+)["']"#).unwrap();
-    let class = Regex::new(r#"(?is)\bclass\s*=\s*["']([^"']*)["']"#).unwrap();
-    let tags = Regex::new(r"(?is)<[^>]+>").unwrap();
+    static RE_ANCHOR: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_HREF: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_CLASS: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_TAGS: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_SIMPLE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_SNIPPET: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+
+    let anchor = cached_regex(&RE_ANCHOR, r#"(?is)<a\b([^>]*)>(.*?)</a>"#);
+    let href = cached_regex(&RE_HREF, r#"(?is)\bhref\s*=\s*["']([^"']+)["']"#);
+    let class = cached_regex(&RE_CLASS, r#"(?is)\bclass\s*=\s*["']([^"']*)["']"#);
+    let tags = cached_regex(&RE_TAGS, r"(?is)<[^>]+>");
     let mut results = Vec::new();
     for caps in anchor.captures_iter(html) {
         let attrs = &caps[1];
@@ -326,9 +342,10 @@ fn parse_search_results(html: &str, limit: usize) -> Vec<(String, String, String
     }
     if results.is_empty() {
         // Some custom endpoints return plain links/titles without DDG classes.
-        let simple =
-            Regex::new(r#"(?is)<a\b[^>]*href\s*=\s*["'](https?://[^"']+)["'][^>]*>(.*?)</a>"#)
-                .unwrap();
+        let simple = cached_regex(
+            &RE_SIMPLE,
+            r#"(?is)<a\b[^>]*href\s*=\s*["'](https?://[^"']+)["'][^>]*>(.*?)</a>"#,
+        );
         for caps in simple.captures_iter(html) {
             let title = collapse_ws(&decode_entities(tags.replace_all(&caps[2], " ").trim()));
             let link = decode_entities(&caps[1]);
@@ -344,10 +361,10 @@ fn parse_search_results(html: &str, limit: usize) -> Vec<(String, String, String
         return results;
     }
     // Extract snippets next to result anchors as a best-effort enrichment.
-    let snippet = Regex::new(
+    let snippet = cached_regex(
+        &RE_SNIPPET,
         r#"(?is)class\s*=\s*["'][^"']*result__snippet[^"']*["'][^>]*>(.*?)</(?:a|div|span)>"#,
-    )
-    .unwrap();
+    );
     let snippets: Vec<String> = snippet
         .captures_iter(html)
         .map(|c| collapse_ws(&decode_entities(tags.replace_all(&c[1], " ").trim())))

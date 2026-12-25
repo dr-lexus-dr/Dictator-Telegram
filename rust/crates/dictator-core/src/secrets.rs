@@ -26,12 +26,16 @@ struct VaultFile {
 pub struct SecretVault {
     key_path: PathBuf,
     values_path: PathBuf,
+    key: Arc<[u8; KEY_LEN]>,
     values: Arc<Mutex<VaultFile>>,
 }
 
 impl SecretVault {
     pub fn load(key_path: PathBuf, values_path: PathBuf) -> Result<Self> {
-        let key = load_or_create_key(&key_path)?;
+        let key_vec = load_or_create_key(&key_path)?;
+        let key: [u8; KEY_LEN] = key_vec
+            .try_into()
+            .map_err(|_| anyhow!("invalid vault key length"))?;
         let file = if values_path.exists() {
             let raw = fs::read(&values_path)
                 .with_context(|| format!("failed to read vault {}", values_path.display()))?;
@@ -45,6 +49,7 @@ impl SecretVault {
         Ok(Self {
             key_path,
             values_path,
+            key: Arc::new(key),
             values: Arc::new(Mutex::new(file)),
         })
     }
@@ -58,8 +63,7 @@ impl SecretVault {
         if value.is_empty() {
             bail!("secret value must not be empty");
         }
-        let key = load_or_create_key(&self.key_path)?;
-        let cipher = XChaCha20Poly1305::new_from_slice(&key)
+        let cipher = XChaCha20Poly1305::new_from_slice(self.key.as_ref())
             .map_err(|_| anyhow!("invalid vault key length"))?;
         let mut nonce = [0u8; NONCE_LEN];
         getrandom::getrandom(&mut nonce)
@@ -97,6 +101,10 @@ impl SecretVault {
                 .cloned()
                 .ok_or_else(|| anyhow!("secret `{name}` not found"))?
         };
+        self.decrypt_entry(&name, &encoded)
+    }
+
+    fn decrypt_entry(&self, name: &str, encoded: &str) -> Result<String> {
         let blob = B64
             .decode(encoded)
             .context("vault value is not valid base64")?;
@@ -104,8 +112,7 @@ impl SecretVault {
             bail!("vault value is truncated");
         }
         let (nonce, ciphertext) = blob.split_at(NONCE_LEN);
-        let key = load_or_create_key(&self.key_path)?;
-        let cipher = XChaCha20Poly1305::new_from_slice(&key)
+        let cipher = XChaCha20Poly1305::new_from_slice(self.key.as_ref())
             .map_err(|_| anyhow!("invalid vault key length"))?;
         let plaintext = cipher
             .decrypt(
@@ -117,6 +124,35 @@ impl SecretVault {
             )
             .map_err(|_| anyhow!("failed to decrypt secret `{name}` (vault or key tampered)"))?;
         String::from_utf8(plaintext).context("decrypted secret is not UTF-8")
+    }
+
+    /// Replace occurrences of any stored vault secret (length >= 4) in `text`
+    /// with `<secret>`, without re-reading the key file from disk.
+    pub fn redact_text(&self, text: &str) -> String {
+        let entries: Vec<(String, String)> = {
+            let guard = self
+                .values
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if guard.values.is_empty() {
+                return text.to_string();
+            }
+            guard
+                .values
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        };
+        let mut output = text.to_string();
+        for (name, encoded) in entries {
+            if let Ok(secret) = self.decrypt_entry(&name, &encoded) {
+                let secret = secret.trim();
+                if secret.len() >= 4 && output.contains(secret) {
+                    output = output.replace(secret, "<secret>");
+                }
+            }
+        }
+        output
     }
 
     pub fn delete(&self, name: &str) -> Result<bool> {
@@ -285,5 +321,18 @@ mod tests {
         fs::write(&values, serde_json::to_vec(&file).unwrap()).unwrap();
         let reloaded = SecretVault::load(dir.path().join("secrets.key"), values).unwrap();
         assert!(reloaded.get("B").is_err());
+    }
+
+    #[test]
+    fn redact_text_masks_stored_secrets() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = SecretVault::load(
+            dir.path().join("secrets.key"),
+            dir.path().join("secrets.json"),
+        )
+        .unwrap();
+        vault.set("API_TOKEN", "tok-super-secret-99").unwrap();
+        let clean = vault.redact_text("header: Bearer tok-super-secret-99 ok");
+        assert_eq!(clean, "header: Bearer <secret> ok");
     }
 }
