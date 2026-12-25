@@ -30,7 +30,7 @@ jobs:
           - os: windows-latest
             artifact: dictator-windows-x86_64
             archive: dictator-windows-x86_64.zip
-          - os: macos-14
+          - os: macos-latest
             artifact: dictator-macos-arm64
             archive: dictator-macos-arm64.tar.gz
     runs-on: ${{ matrix.os }}
