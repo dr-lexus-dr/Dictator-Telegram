@@ -269,6 +269,11 @@ impl Default for ToolsConfig {
 pub struct MemoryConfig {
     pub enabled: bool,
     pub max_items: usize,
+    /// Optional remote/local neural embedding model (e.g. `text-embedding-3-small` or
+    /// Ollama `nomic-embed-text`). When `None`, uses built-in offline 256-dim vectors.
+    pub embedding_model: Option<String>,
+    /// Optional custom `/embeddings` base URL; falls back to the active provider's base URL.
+    pub embedding_base_url: Option<String>,
 }
 
 impl Default for MemoryConfig {
@@ -276,6 +281,8 @@ impl Default for MemoryConfig {
         Self {
             enabled: true,
             max_items: 500,
+            embedding_model: None,
+            embedding_base_url: None,
         }
     }
 }

@@ -65,7 +65,7 @@ impl MemoryStore {
             fs::read(&vector_path)
                 .ok()
                 .and_then(|raw| serde_json::from_slice::<VectorIndexFile>(&raw).ok())
-                .filter(|v| v.dim == LOCAL_EMBEDDING_DIM)
+                .filter(|v| v.dim > 0)
                 .unwrap_or_default()
         } else {
             VectorIndexFile::default()
@@ -81,12 +81,14 @@ impl MemoryStore {
         if vectors.vectors.len() != before {
             dirty = true;
         }
-        for item in &file.items {
-            if !vectors.vectors.contains_key(&item.id) {
-                vectors
-                    .vectors
-                    .insert(item.id.clone(), embed_local(&item.text, &item.tags));
-                dirty = true;
+        if vectors.dim == LOCAL_EMBEDDING_DIM {
+            for item in &file.items {
+                if !vectors.vectors.contains_key(&item.id) {
+                    vectors
+                        .vectors
+                        .insert(item.id.clone(), embed_local(&item.text, &item.tags));
+                    dirty = true;
+                }
             }
         }
 
@@ -247,10 +249,110 @@ impl MemoryStore {
             .collect()
     }
 
+    /// Stores an external (e.g. OpenAI / Ollama neural) embedding vector for `id`.
+    /// If the dimensionality changes from the current index, the index metadata is updated.
+    pub fn set_vector(&self, id: &str, model: &str, vector: Vec<f32>) -> Result<()> {
+        if vector.is_empty() {
+            bail!("embedding vector must not be empty");
+        }
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !guard.file.items.iter().any(|i| i.id == id) {
+            bail!("memory `{id}` not found");
+        }
+        if guard.vectors.dim != vector.len() {
+            guard.vectors.dim = vector.len();
+            guard.vectors.vectors.clear();
+        }
+        guard.vectors.model = model.to_string();
+        guard.vectors.vectors.insert(id.to_string(), vector);
+        self.save_vectors(&guard.vectors)?;
+        Ok(())
+    }
+
+    /// Computes and stores a neural embedding for an existing memory item via an
+    /// OpenAI-compatible `/embeddings` endpoint (OpenAI, Ollama, etc.).
+    pub async fn index_remote_embedding(
+        &self,
+        id: &str,
+        base_url: &str,
+        api_key: Option<&str>,
+        model: &str,
+    ) -> Result<usize> {
+        let input = {
+            let guard = self
+                .inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let item = guard
+                .file
+                .items
+                .iter()
+                .find(|i| i.id == id)
+                .ok_or_else(|| anyhow::anyhow!("memory `{id}` not found"))?;
+            if item.tags.is_empty() {
+                item.text.clone()
+            } else {
+                format!("{} [{}]", item.text, item.tags.join(", "))
+            }
+        };
+        let vec =
+            crate::embeddings::fetch_remote_embedding(base_url, api_key, model, &input).await?;
+        let dim = vec.len();
+        self.set_vector(id, model, vec)?;
+        Ok(dim)
+    }
+
     /// Deep Memory semantic recall using **Hybrid Reciprocal Rank Fusion (RRF)**:
-    /// fuses 256-dim local dense vector cosine similarity with stemmed lexical BM25-style
+    /// fuses dense vector cosine similarity with stemmed lexical BM25-style
     /// overlap and returns ranked [`MemoryHit`] results with relevance scores.
     pub fn deep_recall(&self, query: &str, limit: usize) -> Vec<MemoryHit> {
+        self.deep_recall_with_vector(query, None, limit)
+    }
+
+    /// Hybrid RRF recall that automatically queries the configured remote neural
+    /// embedding endpoint (`[memory].embedding_model`) when enabled, falling back
+    /// transparently to built-in offline 256-dim vectors when unavailable.
+    pub async fn deep_recall_auto(
+        &self,
+        config: &crate::config::Config,
+        query: &str,
+        limit: usize,
+    ) -> Vec<MemoryHit> {
+        if let Some(model) = config
+            .memory
+            .embedding_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+        {
+            let base = config
+                .memory
+                .embedding_base_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| config.resolved_base_url());
+            let key = config.resolved_api_key();
+            if let Ok(q_vec) =
+                crate::embeddings::fetch_remote_embedding(&base, key.as_deref(), model, query).await
+            {
+                return self.deep_recall_with_vector(query, Some(&q_vec), limit);
+            }
+        }
+        self.deep_recall(query, limit)
+    }
+
+    /// Deep Memory semantic recall allowing a pre-computed neural query vector.
+    pub fn deep_recall_with_vector(
+        &self,
+        query: &str,
+        query_vector: Option<&[f32]>,
+        limit: usize,
+    ) -> Vec<MemoryHit> {
         let q = query.trim();
         let limit = limit.max(1);
         if q.is_empty() {
@@ -265,7 +367,7 @@ impl MemoryStore {
                 .collect();
         }
 
-        let q_vec = embed_local(q, &[]);
+        let local_q_vec = embed_local(q, &[]);
         let q_lower = q.to_lowercase();
         let q_stems: Vec<String> = tokenize_words(&q_lower)
             .into_iter()
@@ -285,15 +387,14 @@ impl MemoryStore {
         let mut lex_ranks: Vec<(usize, f32)> = Vec::with_capacity(guard.file.items.len());
 
         for (idx, item) in guard.file.items.iter().enumerate() {
-            let sim = guard
-                .vectors
-                .vectors
-                .get(&item.id)
-                .map(|v| dot_cosine(&q_vec, v))
-                .unwrap_or_else(|| {
+            let sim = match (query_vector, guard.vectors.vectors.get(&item.id)) {
+                (Some(qv), Some(iv)) if qv.len() == iv.len() => dot_cosine(qv, iv),
+                (_, Some(iv)) if local_q_vec.len() == iv.len() => dot_cosine(&local_q_vec, iv),
+                _ => {
                     let v = embed_local(&item.text, &item.tags);
-                    dot_cosine(&q_vec, &v)
-                });
+                    dot_cosine(&local_q_vec, &v)
+                }
+            };
             vec_ranks.push((idx, sim));
 
             let hay = format!("{} {}", item.text, item.tags.join(" ")).to_lowercase();
@@ -485,5 +586,29 @@ mod tests {
         let count = store.rebuild_vector_index().unwrap();
         assert_eq!(count, 1);
         assert!(store.vector_index_path().exists());
+    }
+
+    #[test]
+    fn custom_neural_vectors_drive_semantic_recall() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("memory.json");
+        let store = MemoryStore::load(path.clone(), 10).unwrap();
+        let a = store.add("Автомобиль стоит в гараже", &[]).unwrap();
+        let b = store.add("Рецепт пасты карбонара", &[]).unwrap();
+        store
+            .set_vector(&a.id, "text-embedding-3-small", vec![1.0, 0.0, 0.0, 0.0])
+            .unwrap();
+        store
+            .set_vector(&b.id, "text-embedding-3-small", vec![0.0, 1.0, 0.0, 0.0])
+            .unwrap();
+        // Query using a synonym with zero lexical overlap ("машина") via neural vector
+        let hits = store.deep_recall_with_vector("машина", Some(&[0.98, 0.1, 0.0, 0.0]), 2);
+        assert!(!hits.is_empty());
+        assert_eq!(hits[0].item.id, a.id);
+        assert!(hits[0].vector_similarity > 0.9);
+
+        // Reload preserves non-256 neural index dimension
+        let reloaded = MemoryStore::load(path, 10).unwrap();
+        assert_eq!(reloaded.vector_stats(), (2, 2, 4));
     }
 }
