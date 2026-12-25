@@ -299,7 +299,14 @@ fn speak_with_os_tts(
                 .spawn()
         });
 
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    let spawned = Command::new("say")
+        .arg(text)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     let spawned: std::io::Result<Child> = Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
         "system TTS unsupported on this platform",

@@ -51,6 +51,10 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             let backend_title = match probe.backend.as_str() {
                 "landlock" => lang.t("Linux Landlock LSM Active", "Linux Landlock LSM активен"),
                 "bwrap" => lang.t("Linux Bubblewrap (bwrap)", "Linux Bubblewrap (bwrap)"),
+                "seatbelt" => lang.t(
+                    "macOS Seatbelt (sandbox-exec) Active",
+                    "macOS Seatbelt (sandbox-exec) активен",
+                ),
                 "win32-job" => lang.t(
                     "Win32 Job Object + UI Isolation",
                     "Win32 Job Object + UI-изоляция",
@@ -124,6 +128,11 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     lang.t(
                         "Blocks ~/.ssh, TelegramDesktop/tdata, and host writes outside workspace at kernel level (EACCES)",
                         "Блокирует ~/.ssh, TelegramDesktop/tdata и запись вне workspace на уровне ядра (EACCES)",
+                    )
+                } else if cfg!(target_os = "macos") {
+                    lang.t(
+                        "Seatbelt default-deny kernel profile blocks ~/.ssh, Telegram tdata, and outside writes (EPERM)",
+                        "Профиль ядра Seatbelt (default-deny) блокирует ~/.ssh, Telegram tdata и запись вне workspace (EPERM)",
                     )
                 } else {
                     lang.t(
@@ -242,6 +251,11 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     lang.t(
                         "Runs `cmd /C` inside workspace with Win32 Job Object isolation (opt-in)",
                         "Выполняет `cmd /C` в workspace под Win32 Job Object (opt-in)",
+                    )
+                } else if cfg!(target_os = "macos") {
+                    lang.t(
+                        "Runs `sh -c` inside workspace with macOS Seatbelt kernel isolation (opt-in)",
+                        "Выполняет `sh -c` в workspace под изоляцией ядра macOS Seatbelt (opt-in)",
                     )
                 } else {
                     lang.t(

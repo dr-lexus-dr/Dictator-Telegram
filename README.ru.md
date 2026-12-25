@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/github/v/release/dr-lexus-dr/Dictator-Telegram?style=for-the-badge&color=0A84FF" alt="Последний релиз" />
   </a>
   <img src="https://img.shields.io/badge/Rust-1.92%2B-orange?style=for-the-badge&logo=rust" alt="Rust 1.92+" />
-  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-111111?style=for-the-badge" alt="Linux и Windows" />
+  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS-111111?style=for-the-badge" alt="Linux, Windows и macOS" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-30D158?style=for-the-badge" alt="Лицензия MIT" />
   </a>
@@ -68,7 +68,7 @@
 
 | Возможность | Официальный Dictator (macOS) | Dictator Rust `v1.1` (Linux и Windows) |
 | --- | :---: | :---: |
-| **Платформы** | Только macOS 14+ | **Linux (X11 и Wayland) и Windows 10/11** |
+| **Платформы** | Только macOS 14+ (4 ГБ VM) | **Linux (X11/Wayland), Windows 10/11 и macOS Apple Silicon (`.dmg`, без VM)** |
 | **Нативный GUI** | SwiftUI / Loom | **Нативный Rust GUI по Apple HIG (`dictator-gui`)** — физика пружин, Liquid Glass `Ctrl+K`, Dark/Light/Mono, двуязычный интерфейс RU/EN, Reduce Motion |
 | **Системный трей и глобальный хоткей** | macOS Menu Bar | **Трей ОС (`tray-icon` через чистый Rust `ksni` D-Bus на Linux, Win32 на Windows) + глобальный Push-to-Talk (`global-hotkey`, режимы Tap и Hold)** |
 | **Офлайн-распознавание речи** | Apple Speech / Whisper | **Встроенный `whisper-rs` (GGML, без внешних программ) + загрузчик моделей в 1 клик (`tiny`/`base`/`small`/`large-v3-turbo`) + Whisper API + Local CLI** |
@@ -77,7 +77,7 @@
 | **Векторная память Deep Memory** | JSON + поиск | **Локальный 256-мерный векторный индекс + двуязычный RU/EN стемминг + гибридный RRF-поиск + проактивная подстановка фактов в контекст** |
 | **Telegram-бот удалённого управления** | Long polling + `/pair` + подтверждения | **Полный Bot API long polling, привязка `/pair <код>`, голос/файлы, inline-кнопки Разрешить/Отклонить** |
 | **MCP, Skills и автономный кодинг** | Stdio MCP + плагины | **Постоянный stdio MCP-клиент (`mcp__server__tool`), навыки `SKILL.md`, субагенты и встроенный инструмент `codex_exec`** |
-| **Безопасность, песочница ОС и Vault** | macOS VM + Keychain + правила | **Песочница ядра ОС без VM (Linux Landlock LSM / `bwrap` блокирует `~/.ssh` и `tdata` с `EACCES`, Windows Win32 Job Object + UI-изоляция, очистка секретов env, живой Self-Test) + XChaCha20-Poly1305 Vault (`0600`) + `ask`/`auto`/`readonly` + защита от SSRF** |
+| **Безопасность, песочница ОС и Vault** | macOS VM + Keychain + правила | **Песочница ядра ОС без VM (Linux Landlock LSM / `bwrap`, macOS Seatbelt `sandbox-exec`, Windows Win32 Job Object + UI-изоляция, очистка секретов env, живой Self-Test) + XChaCha20-Poly1305 Vault (`0600`) + `ask`/`auto`/`readonly` + защита от SSRF** |
 | **Локальный IPC (`tdesktop`)** | Unix-сокет `agent.sock` | **Нативный Unix-сокет (`$XDG_RUNTIME_DIR/dictator.sock`, `0600`) + Loopback HTTP JSON (`127.0.0.1:8787`)** |
 | **Установщики** | `.dmg` | **`.deb`, `.AppImage`, манифест Flatpak, `.msi`-установщик, манифесты `winget`, портативные `.tar.gz` / `.zip`** |
 | **Потребление памяти** | Debian VM (4+ ГБ RAM) | **~20–50 МБ RAM нативные бинарники Rust (`dictator` и `dictator-gui`)** |
@@ -116,6 +116,10 @@
   Готовые манифесты лежат в [`packaging/windows/winget/`](packaging/windows/winget/).
 - **Портативный архив (`.zip`):**
   Распакуйте `dictator-windows-x86_64.zip` и запустите `dictator-gui.exe`.
+
+### macOS (Apple Silicon `arm64`)
+- **Образ `.dmg` (нативное приложение без VM):**
+  Откройте **`Dictator-1.2.0-arm64.dmg`** и перетащите `Dictator.app` в «Программы» (или распакуйте `dictator-macos-arm64.tar.gz`). Работает с нативной песочницей ядра macOS Seatbelt (`sandbox-exec`) и Unix-сокетом IPC.
 
 ### Сборка из исходников
 Требования: **Rust 1.92+**, **CMake**, **Clang/LLVM** (`libclang-dev` на Linux, LLVM на Windows для встроенного `whisper-rs`).

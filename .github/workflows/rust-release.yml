@@ -30,6 +30,9 @@ jobs:
           - os: windows-latest
             artifact: dictator-windows-x86_64
             archive: dictator-windows-x86_64.zip
+          - os: macos-14
+            artifact: dictator-macos-arm64
+            archive: dictator-macos-arm64.tar.gz
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -54,6 +57,11 @@ jobs:
             libxkbcommon-dev \
             libwayland-dev \
             libgl-dev
+
+      - name: Ensure CMake on macOS (for whisper-rs)
+        if: runner.os == 'macOS'
+        run: |
+          command -v cmake >/dev/null 2>&1 || brew install cmake
 
       - name: Configure LIBCLANG_PATH on Windows (for whisper-rs)
         if: runner.os == 'Windows'
@@ -117,6 +125,23 @@ jobs:
 
           & "..\packaging\windows\build-msi.ps1" -Version $version -BinDir "target\release" -OutDir "dist"
           Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Package (macOS .tar.gz & .dmg App Bundle)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -m1 '^version =' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          mkdir -p "dist/${{ matrix.artifact }}"
+          cp target/release/dictator "dist/${{ matrix.artifact }}/"
+          cp target/release/dictator-gui "dist/${{ matrix.artifact }}/"
+          cp ../README.md ../README.ru.md config.example.toml "../LICENSE" "dist/${{ matrix.artifact }}/"
+          tar -C dist -czf "dist/${{ matrix.archive }}" "${{ matrix.artifact }}"
+          rm -rf "dist/${{ matrix.artifact }}"
+
+          chmod +x ../packaging/macos/build-dmg.sh
+          ../packaging/macos/build-dmg.sh "$VERSION" target/release dist
+          ls -lh dist/
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

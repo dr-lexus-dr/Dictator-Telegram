@@ -83,6 +83,8 @@ impl MetricsSampler {
 pub fn platform_name() -> &'static str {
     if cfg!(target_os = "windows") {
         "Windows"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
     } else if cfg!(target_os = "linux") {
         "Linux"
     } else {
@@ -120,7 +122,14 @@ pub fn open_path_or_url(target: &str) -> Result<()> {
             .spawn()
             .with_context(|| format!("failed to open {target}"))?;
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(target)
+            .spawn()
+            .with_context(|| format!("failed to open {target}"))?;
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         let _ = target;
     }
@@ -179,7 +188,32 @@ pub fn set_open_at_login(enabled: bool) -> Result<()> {
         }
         Ok(())
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        let dir = dirs::home_dir()
+            .unwrap_or_else(|| Path::new(".").to_path_buf())
+            .join("Library")
+            .join("LaunchAgents");
+        let plist = dir.join("io.github.dr-lexus-dr.dictator.plist");
+        if enabled {
+            std::fs::create_dir_all(&dir)?;
+            let contents = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+                 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+                 <plist version=\"1.0\"><dict>\n\
+                   <key>Label</key><string>io.github.dr-lexus-dr.dictator</string>\n\
+                   <key>ProgramArguments</key><array><string>{}</string></array>\n\
+                   <key>RunAtLoad</key><true/>\n\
+                 </dict></plist>\n",
+                exe.display()
+            );
+            std::fs::write(&plist, contents)?;
+        } else if plist.exists() {
+            std::fs::remove_file(&plist).ok();
+        }
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (enabled, exe);
         Ok(())

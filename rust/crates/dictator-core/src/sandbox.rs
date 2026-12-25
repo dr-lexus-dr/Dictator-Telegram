@@ -152,7 +152,28 @@ pub fn probe_sandbox(cfg: &SandboxConfig) -> SandboxProbe {
         }
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        let seatbelt_ok = Path::new("/usr/bin/sandbox-exec").exists();
+        SandboxProbe {
+            enabled: true,
+            supported: seatbelt_ok,
+            backend: if seatbelt_ok {
+                "seatbelt".to_string()
+            } else {
+                "basic".to_string()
+            },
+            detail: if seatbelt_ok {
+                "macOS Seatbelt (sandbox-exec) active: kernel enforces default-deny reads outside workspace & blocks ~/.ssh and Telegram tdata (EPERM)."
+                    .to_string()
+            } else {
+                "sandbox-exec not found; falling back to timeout + env secret scrubbing."
+                    .to_string()
+            },
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         SandboxProbe {
             enabled: true,
@@ -211,7 +232,12 @@ pub async fn run_sandboxed_shell(
         run_windows_sandboxed(&canonical_ws, &sandbox_tmp, command, cfg, timeout_secs).await
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        run_macos_sandboxed(&canonical_ws, &sandbox_tmp, command, cfg, timeout_secs).await
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let mut cmd = raw_shell_command(command);
         cmd.current_dir(&canonical_ws)
@@ -270,7 +296,7 @@ pub async fn run_sandbox_self_test(workspace: &Path, cfg: &SandboxConfig) -> San
     let _ = std::fs::create_dir_all(&decoy_dir);
     let _ = std::fs::write(&decoy_file, "TOP_SECRET_TDATA_DECOY_KEY");
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let test_result = {
         let ws_name = ws_probe_file
             .file_name()
@@ -345,7 +371,7 @@ pub async fn run_sandbox_self_test(workspace: &Path, cfg: &SandboxConfig) -> San
         (ok, summary)
     };
 
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     let test_result = {
         let out = run_sandboxed_shell(workspace, "echo sandbox_ok", cfg, 10).await;
         let ok = out
@@ -660,6 +686,123 @@ async fn run_linux_bwrap(
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// MACOS IMPLEMENTATION: XNU Kernel Seatbelt (sandbox-exec) Default-Deny Profile
+// ═════════════════════════════════════════════════════════════════════════════
+
+#[cfg(target_os = "macos")]
+fn sbpl_escape(path: &Path) -> String {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    resolved
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+}
+
+#[cfg(target_os = "macos")]
+fn build_macos_seatbelt_profile(
+    workspace: &Path,
+    sandbox_tmp: &Path,
+    cfg: &SandboxConfig,
+) -> String {
+    let mut profile = String::from(
+        "(version 1)\n\
+         (deny default)\n\
+         (allow process*)\n\
+         (allow sysctl-read)\n\
+         (allow mach-lookup)\n\
+         (allow signal (target self))\n\
+         (allow file-read-metadata)\n\
+         (allow file-read*\n\
+           (subpath \"/usr\")\n\
+           (subpath \"/bin\")\n\
+           (subpath \"/sbin\")\n\
+           (subpath \"/System\")\n\
+           (subpath \"/Library\")\n\
+           (subpath \"/opt/homebrew\")\n\
+           (subpath \"/private/etc\")\n\
+           (subpath \"/etc\")\n\
+           (subpath \"/dev\")\n",
+    );
+    profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(workspace)));
+    profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(sandbox_tmp)));
+    for extra in &cfg.extra_read_paths {
+        if extra.exists() {
+            profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(extra)));
+        }
+    }
+    for extra in &cfg.extra_write_paths {
+        if extra.exists() {
+            profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(extra)));
+        }
+    }
+    profile.push_str(")\n(allow file-write*\n");
+    profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(workspace)));
+    profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(sandbox_tmp)));
+    profile.push_str(
+        "  (literal \"/dev/null\")\n\
+           (literal \"/dev/zero\")\n\
+           (literal \"/dev/dtracehelper\")\n",
+    );
+    for extra in &cfg.extra_write_paths {
+        if extra.exists() {
+            profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(extra)));
+        }
+    }
+    profile.push_str(")\n");
+    if cfg.allow_network {
+        profile.push_str("(allow network*)\n");
+    }
+    profile
+}
+
+#[cfg(target_os = "macos")]
+async fn run_macos_sandboxed(
+    workspace: &Path,
+    sandbox_tmp: &Path,
+    command: &str,
+    cfg: &SandboxConfig,
+    timeout_secs: u64,
+) -> Result<Output> {
+    if !Path::new("/usr/bin/sandbox-exec").exists() {
+        let mut cmd = raw_shell_command(command);
+        cmd.current_dir(workspace)
+            .env("DICTATOR_WORKSPACE", workspace)
+            .env("TMPDIR", sandbox_tmp)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        if cfg.scrub_env_secrets {
+            scrub_sensitive_env(&mut cmd, false);
+        }
+        return run_with_timeout(cmd, timeout_secs).await;
+    }
+
+    let profile = build_macos_seatbelt_profile(workspace, sandbox_tmp, cfg);
+    let mut cmd = Command::new("/usr/bin/sandbox-exec");
+    cmd.arg("-p")
+        .arg(&profile)
+        .arg("/bin/sh")
+        .arg("-c")
+        .arg(command)
+        .current_dir(workspace)
+        .env("DICTATOR_WORKSPACE", workspace)
+        .env("TMPDIR", sandbox_tmp)
+        .env("TEMP", sandbox_tmp)
+        .env("TMP", sandbox_tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+
+    if cfg.scrub_env_secrets {
+        scrub_sensitive_env(&mut cmd, false);
+    }
+
+    run_with_timeout(cmd, timeout_secs).await
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
 // WINDOWS IMPLEMENTATION: Win32 Job Object + UI Restrictions + Process Tree Kill
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -914,6 +1057,73 @@ mod tests {
         assert!(!String::from_utf8_lossy(&ssh_out.stdout).contains("SECRET_SSH_PRIVATE_KEY"));
 
         // 4. Breakout attempt to write outside workspace MUST fail (EACCES).
+        let escape_target = dir.path().join("pwned.txt");
+        let write_out = run_sandboxed_shell(
+            &ws,
+            &format!("echo pwned > '{}'", escape_target.display()),
+            &cfg,
+            10,
+        )
+        .await
+        .unwrap();
+        assert!(!write_out.status.success());
+        assert!(!escape_target.exists());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn macos_seatbelt_blocks_outside_tdata_and_ssh_while_allowing_workspace() {
+        let cfg = SandboxConfig::default();
+        let probe = probe_sandbox(&cfg);
+        if !probe.supported {
+            return;
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("workspace");
+        let tdata = dir.path().join("TelegramDesktop").join("tdata");
+        let ssh = dir.path().join(".ssh");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&tdata).unwrap();
+        std::fs::create_dir_all(&ssh).unwrap();
+
+        let tdata_key = tdata.join("key_datas");
+        let ssh_key = ssh.join("id_ed25519");
+        std::fs::write(&tdata_key, "SECRET_TELEGRAM_SESSION_KEY").unwrap();
+        std::fs::write(&ssh_key, "SECRET_SSH_PRIVATE_KEY").unwrap();
+
+        // 1. Inside-workspace read & write MUST succeed.
+        let ws_out = run_sandboxed_shell(
+            &ws,
+            "echo hello_seatbelt > note.txt && cat note.txt",
+            &cfg,
+            10,
+        )
+        .await
+        .unwrap();
+        assert!(
+            ws_out.status.success(),
+            "workspace command failed: {}",
+            String::from_utf8_lossy(&ws_out.stderr)
+        );
+        assert!(String::from_utf8_lossy(&ws_out.stdout).contains("hello_seatbelt"));
+
+        // 2. Reading outside decoy tdata/key_datas MUST fail (EPERM).
+        let tdata_out =
+            run_sandboxed_shell(&ws, &format!("cat '{}'", tdata_key.display()), &cfg, 10)
+                .await
+                .unwrap();
+        assert!(!tdata_out.status.success());
+        assert!(!String::from_utf8_lossy(&tdata_out.stdout).contains("SECRET_TELEGRAM_SESSION_KEY"));
+
+        // 3. Reading outside decoy .ssh/id_ed25519 MUST fail (EPERM).
+        let ssh_out = run_sandboxed_shell(&ws, &format!("cat '{}'", ssh_key.display()), &cfg, 10)
+            .await
+            .unwrap();
+        assert!(!ssh_out.status.success());
+        assert!(!String::from_utf8_lossy(&ssh_out.stdout).contains("SECRET_SSH_PRIVATE_KEY"));
+
+        // 4. Writing outside workspace MUST fail (EPERM).
         let escape_target = dir.path().join("pwned.txt");
         let write_out = run_sandboxed_shell(
             &ws,

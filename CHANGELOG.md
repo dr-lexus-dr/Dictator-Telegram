@@ -1,6 +1,15 @@
 # Changelog
 
-All notable changes to **Dictator (Rust — Linux & Windows)** are documented in this file.
+All notable changes to **Dictator (Rust — Linux, Windows & macOS)** are documented in this file.
+
+## [1.2.0] - 2026-12-25
+
+### Added
+- **Native macOS (Apple Silicon `arm64`) Support & Seatbelt Kernel Sandbox**:
+  - Added full **macOS Seatbelt (`sandbox-exec`)** default-deny kernel sandbox in `dictator-core/src/sandbox.rs` (`(deny default)` + read-only OS runtime paths + read-write `workspace` only — blocks `~/.ssh`, Telegram `tdata`, and outside writes with `EPERM`, irreversibly inherited by child processes).
+  - Automated macOS Seatbelt breakout test (`macos_seatbelt_blocks_outside_tdata_and_ssh_while_allowing_workspace`) running live on `macos-14` CI.
+  - Native macOS integrations: `say` offline TTS, `open` folder/URL launcher, `~/Library/LaunchAgents` autostart, menu bar tray (`NSStatusItem`), and Unix domain socket IPC (`0600`).
+  - Automated macOS **`Dictator-1.2.0-arm64.dmg`** (`Dictator.app` bundle, ad-hoc signed for Apple Silicon) and `dictator-macos-arm64.tar.gz` built alongside Linux (`.deb`, `.AppImage`, `.tar.gz`) and Windows (`.msi`, `.zip`) in GitHub Actions!
 
 ## [1.1.0] - 2026-12-25
 

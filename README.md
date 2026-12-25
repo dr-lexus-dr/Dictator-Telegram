@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/github/v/release/dr-lexus-dr/Dictator-Telegram?style=for-the-badge&color=0A84FF" alt="Latest Release" />
   </a>
   <img src="https://img.shields.io/badge/Rust-1.92%2B-orange?style=for-the-badge&logo=rust" alt="Rust 1.92+" />
-  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-111111?style=for-the-badge" alt="Linux & Windows" />
+  <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20%7C%20macOS-111111?style=for-the-badge" alt="Linux, Windows & macOS" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-30D158?style=for-the-badge" alt="MIT License" />
   </a>
@@ -68,7 +68,7 @@ Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is
 
 | Feature | Official Dictator (macOS) | Dictator Rust `v1.1` (Linux & Windows) |
 | --- | :---: | :---: |
-| **OS Support** | macOS 14+ only | **Linux (X11 & Wayland) & Windows 10/11** |
+| **OS Support** | macOS 14+ only (4 GB VM) | **Linux (X11 & Wayland), Windows 10/11 & macOS Apple Silicon (`.dmg`, zero-VM)** |
 | **Native Desktop GUI** | SwiftUI / Loom | **Apple HIG Spring-Physics Native Rust GUI (`dictator-gui`)** — WCAG 4.5:1+ Dark/Light/Mono themes, Liquid Glass `Ctrl+K` Command Palette, momentum 3D neural orb, Reduce Motion |
 | **System Tray & Global Push-to-Talk** | macOS Menu Bar | **OS System Tray (`tray-icon` pure-Rust `ksni` D-Bus on Linux, Win32 on Windows) + Global OS-Wide Hotkey (`global-hotkey`, Tap & Hold PTT)** |
 | **Offline Speech Recognition** | Apple Speech / Whisper | **Built-in `whisper-rs` (GGML, zero external binaries) + 1-click GGML Model Downloader (`tiny`/`base`/`small`/`large-v3-turbo`) + Whisper API + Local CLI** |
@@ -77,7 +77,7 @@ Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is
 | **Deep Memory Semantic Search** | JSON + Recall | **Persistent 256-dim Local Dense Vector Index + Bilingual EN/RU Stemming + Hybrid RRF Recall + Proactive Agent Memory Injection** |
 | **Telegram Remote Control Bot** | Long polling + `/pair` + approvals | **Full Bot API long polling, `/pair <code>`, voice/media intake, inline Allow/Deny approvals** |
 | **MCP, Skills & Autonomous Coding** | Stdio MCP + plugins | **Persistent stdio MCP (`mcp__server__tool`), `SKILL.md` skills, specialist sub-agents, built-in `codex_exec` tool** |
-| **Security, OS Sandbox & Vault** | macOS VM + Keychain + Policy Engine | **Zero-VM OS Kernel Sandbox (Linux Landlock LSM / `bwrap` blocking `~/.ssh` & `tdata` with `EACCES`, Windows Win32 Job Object + UI Isolation, secret env scrubbing, live Self-Test) + XChaCha20-Poly1305 Vault (`0600`) + `ask`/`auto`/`readonly` + SSRF guard** |
+| **Security, OS Sandbox & Vault** | macOS VM + Keychain + Policy Engine | **Zero-VM OS Kernel Sandbox (Linux Landlock LSM / `bwrap`, macOS Seatbelt `sandbox-exec`, Windows Win32 Job Object + UI Isolation, secret env scrubbing, live Self-Test) + XChaCha20-Poly1305 Vault (`0600`) + `ask`/`auto`/`readonly` + SSRF guard** |
 | **Local IPC (`tdesktop`)** | Unix socket `agent.sock` | **Native Unix domain socket (`$XDG_RUNTIME_DIR/dictator.sock`, `0600`) + Loopback HTTP JSON (`127.0.0.1:8787`)** |
 | **Installers & Distribution** | `.dmg` | **`.deb`, `.AppImage`, Flatpak manifest, `.msi` installer, `winget` manifests, portable `.tar.gz` / `.zip`** |
 | **Runtime Footprint** | Debian VM (4+ GB RAM) | **~20–50 MB RAM native Rust binaries (`dictator` & `dictator-gui`)** |
@@ -116,6 +116,10 @@ Download the latest release from **[GitHub Releases](https://github.com/dr-lexus
   Manifests are included in [`packaging/windows/winget/`](packaging/windows/winget/).
 - **Portable Archive (`.zip`):**
   Extract `dictator-windows-x86_64.zip` and launch `dictator-gui.exe`.
+
+### macOS (Apple Silicon `arm64`)
+- **macOS Disk Image (`.dmg`) — Zero-VM Native App:**
+  Open **`Dictator-1.2.0-arm64.dmg`** and drag `Dictator.app` to Applications (or extract `dictator-macos-arm64.tar.gz`). Runs natively with XNU Seatbelt kernel sandboxing (`sandbox-exec`) and `$XDG_RUNTIME_DIR` / data-dir Unix socket IPC.
 
 ### Build From Source
 Requirements: **Rust 1.92+**, **CMake**, **Clang/LLVM** (`libclang-dev` on Linux, LLVM on Windows for embedded `whisper-rs`).
