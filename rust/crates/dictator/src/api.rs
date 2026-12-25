@@ -90,6 +90,8 @@ pub async fn serve(
     }
 
     let sessions = SessionStore::load(runtime.data_dir.join("sessions.json"))?;
+    let ipc_socket_path = api_config.resolved_ipc_socket(&runtime.data_dir);
+    let ipc_enabled = api_config.ipc_enabled;
     let state = ApiState {
         runtime,
         agent,
@@ -98,6 +100,80 @@ pub async fn serve(
         session_locks: Arc::new(AsyncMutex::new(HashMap::new())),
     };
 
+    let app = build_router(state);
+
+    let listener = TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("failed to bind API server to {addr}"))?;
+    let auth = if token.is_some() {
+        "bearer token"
+    } else {
+        "unauthenticated loopback"
+    };
+    println!("API сервер: http://{addr} (auth: {auth})");
+
+    let stop = match shutdown {
+        Some(t) => t,
+        None => {
+            let t = CancellationToken::new();
+            let t_sig = t.clone();
+            tokio::spawn(async move {
+                let _ = tokio::signal::ctrl_c().await;
+                t_sig.cancel();
+            });
+            t
+        }
+    };
+
+    #[cfg(unix)]
+    let uds_task = if ipc_enabled {
+        match bind_unix_socket(&ipc_socket_path) {
+            Ok(unix_listener) => {
+                println!(
+                    "IPC сокет: unix://{} (mode 0600)",
+                    ipc_socket_path.display()
+                );
+                let uds_app = app.clone();
+                let uds_stop = stop.clone();
+                let cleanup_path = ipc_socket_path.clone();
+                Some(tokio::spawn(async move {
+                    serve_unix_socket(unix_listener, uds_app, uds_stop).await;
+                    let _ = std::fs::remove_file(&cleanup_path);
+                }))
+            }
+            Err(err) => {
+                warn!(
+                    "Unix IPC socket bind failed at {}: {err:#}",
+                    ipc_socket_path.display()
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    #[cfg(not(unix))]
+    let _ = (ipc_socket_path, ipc_enabled);
+
+    let tcp_stop = stop.clone();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            tcp_stop.cancelled().await;
+        })
+        .await
+        .context("API server error")?;
+
+    #[cfg(unix)]
+    if let Some(handle) = uds_task {
+        stop.cancel();
+        let _ = handle.await;
+    }
+
+    Ok(())
+}
+
+fn build_router(state: ApiState) -> Router {
     let protected = Router::new()
         .route("/v1/status", get(status_info))
         .route("/v1/command", post(run_command))
@@ -126,33 +202,70 @@ pub async fn serve(
         .route("/v1/skills", get(skills_list))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
-    let app = Router::new()
+    Router::new()
         .route("/health", get(health))
         .merge(protected)
-        .with_state(state);
+        .with_state(state)
+}
 
-    let listener = TcpListener::bind(addr)
-        .await
-        .with_context(|| format!("failed to bind API server to {addr}"))?;
-    let auth = if token.is_some() {
-        "bearer token"
-    } else {
-        "unauthenticated loopback"
-    };
-    println!("API сервер: http://{addr} (auth: {auth})");
+#[cfg(unix)]
+fn bind_unix_socket(path: &std::path::Path) -> Result<tokio::net::UnixListener> {
+    use std::os::unix::fs::PermissionsExt;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create IPC dir {}", parent.display()))?;
+    }
+    if path.exists() {
+        let _ = std::fs::remove_file(path);
+    }
+    let listener = tokio::net::UnixListener::bind(path)
+        .with_context(|| format!("failed to bind Unix socket {}", path.display()))?;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    Ok(listener)
+}
 
-    let shutdown_future = async move {
-        if let Some(token) = shutdown {
-            token.cancelled().await;
-        } else {
-            let _ = tokio::signal::ctrl_c().await;
+#[cfg(unix)]
+async fn serve_unix_socket(
+    listener: tokio::net::UnixListener,
+    app: Router,
+    shutdown: CancellationToken,
+) {
+    use hyper::server::conn::http1;
+    use hyper::service::service_fn;
+    use hyper_util::rt::TokioIo;
+    use tower::ServiceExt;
+
+    loop {
+        tokio::select! {
+            _ = shutdown.cancelled() => break,
+            accepted = listener.accept() => {
+                let (stream, _) = match accepted {
+                    Ok(pair) => pair,
+                    Err(err) => {
+                        warn!("Unix IPC accept error: {err:#}");
+                        continue;
+                    }
+                };
+                let tower_service = app.clone();
+                tokio::spawn(async move {
+                    let io = TokioIo::new(stream);
+                    let hyper_service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+                        let svc = tower_service.clone();
+                        async move {
+                            let req = req.map(Body::new);
+                            svc.oneshot(req).await
+                        }
+                    });
+                    if let Err(err) = http1::Builder::new()
+                        .serve_connection(io, hyper_service)
+                        .await
+                    {
+                        warn!("Unix IPC connection error: {err:#}");
+                    }
+                });
+            }
         }
-    };
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_future)
-        .await
-        .context("API server error")?;
-    Ok(())
+    }
 }
 
 async fn require_auth(
@@ -203,6 +316,17 @@ async fn health() -> Json<Value> {
 async fn status_info(State(state): State<ApiState>) -> ApiResult {
     let cfg = &state.runtime.config;
     let tools = state.agent.tools().spec_names();
+    let sandbox = dictator_core::sandbox::probe_sandbox(&cfg.security.sandbox);
+    let ipc_socket = if cfg!(unix) && cfg.api.ipc_enabled {
+        Some(
+            cfg.api
+                .resolved_ipc_socket(&state.runtime.data_dir)
+                .display()
+                .to_string(),
+        )
+    } else {
+        None
+    };
     Ok(Json(json!({
         "ok": true,
         "status": "ready",
@@ -213,6 +337,8 @@ async fn status_info(State(state): State<ApiState>) -> ApiResult {
         "model": cfg.model,
         "security_mode": state.runtime.policy.mode(),
         "full_access": state.runtime.policy.full_access(),
+        "sandbox": sandbox,
+        "ipc_socket": ipc_socket,
         "tools_count": tools.len(),
         "memory_count": state.runtime.memory.list(500).len(),
         "tasks_count": state.runtime.tasks.list(None).len(),
@@ -237,8 +363,15 @@ async fn run_command(State(state): State<ApiState>, Json(body): Json<Value>) -> 
 
     let output = match name.as_str() {
         "commands" | "help" => {
-            "/status, /tools, /memory [query], /tasks, /security, /new [session], /commands"
+            "/status, /sandbox, /tools, /memory [query], /tasks, /security, /new [session], /commands"
                 .to_string()
+        }
+        "sandbox" => {
+            let probe = dictator_core::sandbox::probe_sandbox(&state.runtime.config.security.sandbox);
+            format!(
+                "sandbox={} (supported={}) — {}",
+                probe.backend, probe.supported, probe.detail
+            )
         }
         "status" => format!(
             "Dictator v{} ({}) — {} / {} | security={} | tools={}",
@@ -620,6 +753,7 @@ fn security_value(state: &ApiState) -> Value {
         "full_access": state.runtime.policy.full_access(),
         "always_allow_tools": state.runtime.policy.auto_approve_tools(),
         "blocked_tools": state.runtime.config.security.blocked_tools,
+        "sandbox": dictator_core::sandbox::probe_sandbox(&state.runtime.config.security.sandbox),
     })
 }
 
@@ -684,5 +818,50 @@ mod tests {
         assert!(constant_time_eq("secret", "secret"));
         assert!(!constant_time_eq("secret", "secrex"));
         assert!(!constant_time_eq("secret", "short"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn unix_socket_ipc_serves_health_and_status() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = dictator_core::Config::default();
+        cfg.tools.workspace_dir = Some(dir.path().join("ws"));
+        cfg.tools.web = false;
+        cfg.api_key = Some("test-key".into());
+        let runtime = Runtime::load_in(cfg, dir.path().join("data")).unwrap();
+        let agent = Arc::new(Agent::from_runtime(runtime.clone()).await.unwrap());
+        let sessions = SessionStore::load(runtime.data_dir.join("sessions.json")).unwrap();
+        let state = ApiState {
+            runtime,
+            agent,
+            token: None,
+            sessions: Arc::new(AsyncMutex::new(sessions)),
+            session_locks: Arc::new(AsyncMutex::new(HashMap::new())),
+        };
+
+        let sock_path = dir.path().join("dictator-test.sock");
+        let listener = bind_unix_socket(&sock_path).unwrap();
+        let app = build_router(state);
+        let cancel = CancellationToken::new();
+        let server_cancel = cancel.clone();
+        let handle = tokio::spawn(async move {
+            serve_unix_socket(listener, app, server_cancel).await;
+        });
+
+        let mut stream = tokio::net::UnixStream::connect(&sock_path).await.unwrap();
+        stream
+            .write_all(b"GET /v1/status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.unwrap();
+        assert!(response.starts_with("HTTP/1.1 200 OK"), "got: {response}");
+        assert!(response.contains("\"status\":\"ready\""), "got: {response}");
+        assert!(response.contains("\"sandbox\""), "got: {response}");
+
+        cancel.cancel();
+        let _ = handle.await;
     }
 }

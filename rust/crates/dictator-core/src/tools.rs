@@ -1,5 +1,5 @@
 use crate::automations::Schedule;
-use crate::config::Config;
+use crate::config::{Config, SandboxConfig};
 use crate::llm::ToolSpec;
 use crate::mcp::McpManager;
 use crate::runtime::Runtime;
@@ -22,7 +22,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs;
 use tokio::io::AsyncReadExt;
-use tokio::process::Command;
 use walkdir::WalkDir;
 
 #[async_trait]
@@ -80,12 +79,14 @@ impl ToolRegistry {
             self.insert(Arc::new(CodexExecTool {
                 workspace: workspace.clone(),
                 timeout_secs: config.tools.shell_timeout_secs.max(180),
+                sandbox: config.security.sandbox.clone(),
             }));
         }
         if config.tools.shell {
             self.insert(Arc::new(ShellTool {
                 workspace,
                 timeout_secs: config.tools.shell_timeout_secs.max(1),
+                sandbox: config.security.sandbox.clone(),
             }));
         }
         Ok(())
@@ -1752,6 +1753,7 @@ impl Tool for WriteFileTool {
 struct CodexExecTool {
     workspace: Workspace,
     timeout_secs: u64,
+    sandbox: SandboxConfig,
 }
 
 #[async_trait]
@@ -1824,6 +1826,9 @@ impl Tool for CodexExecTool {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        if self.sandbox.scrub_env_secrets {
+            crate::sandbox::scrub_sensitive_env(&mut cmd, true);
+        }
 
         let mut child = cmd.spawn().context(
             "failed to start `codex` CLI — install `@openai/codex` and sign in with `codex login`",
@@ -1881,6 +1886,7 @@ impl Tool for CodexExecTool {
 struct ShellTool {
     workspace: Workspace,
     timeout_secs: u64,
+    sandbox: SandboxConfig,
 }
 
 #[async_trait]
@@ -1889,7 +1895,7 @@ impl Tool for ShellTool {
         ToolSpec {
             name: "shell".into(),
             description:
-                "Run a shell command in the workspace directory with the current user's permissions. Returns exit code, stdout and stderr. Disabled unless tools.shell=true."
+                "Run a shell command in the workspace directory inside the OS kernel sandbox (Linux Landlock LSM / bwrap, Windows Job Object + UI Isolation, with secret env scrubbing). Returns exit code, stdout and stderr. Disabled unless tools.shell=true."
                     .into(),
             parameters: json!({
                 "type": "object",
@@ -1911,25 +1917,13 @@ impl Tool for ShellTool {
             bail!("`command` must not be empty");
         }
 
-        let mut cmd = shell_command(command);
-        cmd.current_dir(&self.workspace.root)
-            .env("DICTATOR_WORKSPACE", &self.workspace.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-
-        let child = cmd.spawn().context("failed to start shell process")?;
-        let output = match tokio::time::timeout(
-            Duration::from_secs(self.timeout_secs),
-            child.wait_with_output(),
+        let output = crate::sandbox::run_sandboxed_shell(
+            &self.workspace.root,
+            command,
+            &self.sandbox,
+            self.timeout_secs,
         )
-        .await
-        {
-            Ok(Ok(output)) => output,
-            Ok(Err(err)) => return Err(err).context("failed to wait for shell process"),
-            Err(_) => bail!("command timed out after {} seconds", self.timeout_secs),
-        };
+        .await?;
 
         let mut result = String::new();
         match output.status.code() {
@@ -1954,23 +1948,6 @@ impl Tool for ShellTool {
             result.push_str("(no output)\n");
         }
         Ok(truncate_bytes(&result, self.workspace.max_output_bytes))
-    }
-}
-
-fn shell_command(command: &str) -> Command {
-    #[cfg(windows)]
-    {
-        // `cmd.exe` parses its own quoting rules; raw_arg keeps quoted paths and
-        // operators intact instead of CRT-escaping embedded quotes.
-        let mut cmd = Command::new("cmd");
-        cmd.raw_arg(format!("/C {command}"));
-        cmd
-    }
-    #[cfg(not(windows))]
-    {
-        let mut cmd = Command::new("sh");
-        cmd.arg("-c").arg(command);
-        cmd
     }
 }
 

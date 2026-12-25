@@ -2,6 +2,22 @@
 
 All notable changes to **Dictator (Rust — Linux & Windows)** are documented in this file.
 
+## [1.1.0] - 2026-12-25
+
+### Added
+- **Zero-VM OS Kernel Sandbox (`dictator-core/src/sandbox.rs`)**:
+  - **Linux Landlock LSM (`ABI::V5` best-effort)** applied in `Command::pre_exec` alongside `PR_SET_NO_NEW_PRIVS` and `RLIMIT_FSIZE` (256 MiB) — strictly confines agent `shell` processes to read-only OS runtime paths and read-write `workspace` only, blocking reads of `~/.ssh`, `TelegramDesktop/tdata`, and host writes outside `workspace` at the Linux kernel level (`EACCES`).
+  - **Optional Linux `bubblewrap` (`bwrap`) backend** (`[security.sandbox].backend = "bwrap"`) adding isolated mount/PID/session (and optional `--unshare-net`) namespaces.
+  - **Windows Win32 Job Object + UI Isolation** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, per-process memory cap, active process limit, and `JobObjectBasicUIRestrictions` blocking clipboard read/write, desktop switching, global atoms, system parameters, and exit-windows) ensuring atomic cleanup of the entire child process tree.
+  - **Automatic Secret Env Scrubbing** (`scrub_sensitive_env`) strips LLM API keys, Telegram bot tokens, local API tokens, and cloud/Git credentials before spawning child commands in `shell` and `codex_exec`.
+  - **Live Kernel Breakout Self-Test** (`run_sandbox_self_test`) + automated CI penetration tests (`linux_landlock_blocks_outside_tdata_and_ssh_while_allowing_workspace`) proving outside `tdata` and `.ssh` reads are kernel-blocked while workspace R/W succeeds.
+- **Native Unix Domain Socket IPC for `tdesktop` (`dictator/src/api.rs`)**:
+  - Automatically binds `$XDG_RUNTIME_DIR/dictator.sock` (mode `0600`, configurable via `[api].ipc_socket`) alongside loopback HTTP `127.0.0.1:8787`, serving `/health`, `/v1/status` (now including live `sandbox` & `ipc_socket` telemetry), `/v1/command` (including `/sandbox`), `/v1/chat`, `/v1/memory`, and `/v1/security`.
+  - Automated E2E Unix domain socket test (`unix_socket_ipc_serves_health_and_status`).
+- **GUI OS Kernel Sandbox Control Center (`dictator-gui/src/views/system.rs`)**:
+  - Live kernel sandbox status card on **System**, Linux `Landlock` / `bwrap` / `Off` selector, secret env scrubbing toggle, native Unix IPC socket toggle, and 1-click **Run Self-Test** button showing live PASS/FAIL verification results & latency.
+  - Updated `dictator doctor` CLI diagnostics and [`docs/tdesktop-ipc.md`](docs/tdesktop-ipc.md) security specification.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added

@@ -22,7 +22,7 @@
 
 <h3 align="center">
   The complete native <strong>Rust Pocket Jarvis</strong> &amp; cross-platform port of <a href="https://github.com/TelegramMessenger/Dictator">TelegramMessenger/Dictator</a> for <strong>Linux &amp; Windows</strong>.<br/>
-  Apple HIG Spring-Physics GUI · <code>Ctrl+K</code> Liquid Glass Command Palette · Embedded Offline <code>whisper-rs</code> GGML STT + Two-Way TTS · System Tray &amp; Global Push-to-Talk Hotkey · Deep Memory 256-dim Local Vector Search · OpenAI Codex · Telegram Bot &amp; <code>tdesktop</code> IPC · MCP · XChaCha20 Vault.
+  Zero-VM OS Kernel Sandbox (Linux Landlock LSM / <code>bwrap</code> &amp; Win32 Job Objects) · Native Unix Socket IPC for <code>tdesktop</code> · Apple HIG Spring-Physics GUI · <code>Ctrl+K</code> Liquid Glass Command Palette · Offline <code>whisper-rs</code> GGML STT + Two-Way TTS · System Tray &amp; Global PTT · Deep Memory Vector Search · OpenAI Codex · MCP · XChaCha20 Vault.
 </h3>
 
 ---
@@ -66,7 +66,7 @@ Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is
 
 **Dictator (Rust)** brings the full Pocket Jarvis experience natively to **Linux (X11 & Wayland)** and **Windows (10/11)** as fast, compact Rust binaries with **native `.deb`, `.AppImage`, Flatpak, `.msi`, and `winget` installers** — no virtual machine required.
 
-| Feature | Official Dictator (macOS) | Dictator Rust `v1.0` (Linux & Windows) |
+| Feature | Official Dictator (macOS) | Dictator Rust `v1.1` (Linux & Windows) |
 | --- | :---: | :---: |
 | **OS Support** | macOS 14+ only | **Linux (X11 & Wayland) & Windows 10/11** |
 | **Native Desktop GUI** | SwiftUI / Loom | **Apple HIG Spring-Physics Native Rust GUI (`dictator-gui`)** — WCAG 4.5:1+ Dark/Light/Mono themes, Liquid Glass `Ctrl+K` Command Palette, momentum 3D neural orb, Reduce Motion |
@@ -77,7 +77,8 @@ Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is
 | **Deep Memory Semantic Search** | JSON + Recall | **Persistent 256-dim Local Dense Vector Index + Bilingual EN/RU Stemming + Hybrid RRF Recall + Proactive Agent Memory Injection** |
 | **Telegram Remote Control Bot** | Long polling + `/pair` + approvals | **Full Bot API long polling, `/pair <code>`, voice/media intake, inline Allow/Deny approvals** |
 | **MCP, Skills & Autonomous Coding** | Stdio MCP + plugins | **Persistent stdio MCP (`mcp__server__tool`), `SKILL.md` skills, specialist sub-agents, built-in `codex_exec` tool** |
-| **Security & Secrets Vault** | Keychain + Policy Engine | **XChaCha20-Poly1305 Vault (`0600` key, AAD-bound) + `ask`/`auto`/`readonly` + glob rules + SSRF guard** |
+| **Security, OS Sandbox & Vault** | macOS VM + Keychain + Policy Engine | **Zero-VM OS Kernel Sandbox (Linux Landlock LSM / `bwrap` blocking `~/.ssh` & `tdata` with `EACCES`, Windows Win32 Job Object + UI Isolation, secret env scrubbing, live Self-Test) + XChaCha20-Poly1305 Vault (`0600`) + `ask`/`auto`/`readonly` + SSRF guard** |
+| **Local IPC (`tdesktop`)** | Unix socket `agent.sock` | **Native Unix domain socket (`$XDG_RUNTIME_DIR/dictator.sock`, `0600`) + Loopback HTTP JSON (`127.0.0.1:8787`)** |
 | **Installers & Distribution** | `.dmg` | **`.deb`, `.AppImage`, Flatpak manifest, `.msi` installer, `winget` manifests, portable `.tar.gz` / `.zip`** |
 | **Runtime Footprint** | Debian VM (4+ GB RAM) | **~20–50 MB RAM native Rust binaries (`dictator` & `dictator-gui`)** |
 
@@ -90,13 +91,13 @@ Download the latest release from **[GitHub Releases](https://github.com/dr-lexus
 ### Linux
 - **Debian / Ubuntu (`.deb`):**
   ```bash
-  sudo apt install ./dictator_1.0.0_amd64.deb
+  sudo apt install ./dictator_1.1.0_amd64.deb
   dictator-gui
   ```
 - **Universal Portable (`.AppImage`):**
   ```bash
-  chmod +x Dictator-1.0.0-x86_64.AppImage
-  ./Dictator-1.0.0-x86_64.AppImage
+  chmod +x Dictator-1.1.0-x86_64.AppImage
+  ./Dictator-1.1.0-x86_64.AppImage
   ```
 - **Tarball (`.tar.gz`):**
   ```bash
@@ -110,7 +111,7 @@ Download the latest release from **[GitHub Releases](https://github.com/dr-lexus
 
 ### Windows (10 / 11)
 - **Windows Installer (`.msi`) — Recommended:**
-  Double-click **`Dictator-1.0.0-x86_64.msi`** (installs `dictator-gui.exe` + `dictator.exe`, adds `dictator` to your `PATH`, and creates a Start Menu shortcut).
+  Double-click **`Dictator-1.1.0-x86_64.msi`** (installs `dictator-gui.exe` + `dictator.exe`, adds `dictator` to your `PATH`, and creates a Start Menu shortcut).
 - **Windows Package Manager (`winget`):**
   Manifests are included in [`packaging/windows/winget/`](packaging/windows/winget/).
 - **Portable Archive (`.zip`):**

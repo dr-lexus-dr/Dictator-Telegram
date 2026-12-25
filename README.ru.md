@@ -22,7 +22,7 @@
 
 <h3 align="center">
   Полноценный нативный <strong>«Карманный Джарвис» на Rust</strong> и кроссплатформенный порт <a href="https://github.com/TelegramMessenger/Dictator">TelegramMessenger/Dictator</a> для <strong>Linux и Windows</strong>.<br/>
-  Нативный GUI по Apple HIG с физикой пружин · Liquid Glass палитра команд <code>Ctrl+K</code> · Встроенное офлайн-распознавание речи <code>whisper-rs</code> (GGML) + озвучка TTS · Системный трей и глобальный Push-to-Talk · Векторная память Deep Memory · OpenAI Codex · Telegram-бот и IPC для <code>tdesktop</code> · MCP · XChaCha20 Vault.
+  Нативная песочница ядра ОС без VM (Linux Landlock LSM / <code>bwrap</code> и Win32 Job Objects) · Unix-сокет IPC для <code>tdesktop</code> · GUI по Apple HIG · Палитра <code>Ctrl+K</code> · Офлайн <code>whisper-rs</code> GGML + TTS · Трей и глобальный PTT · Векторная память Deep Memory · OpenAI Codex · MCP · XChaCha20 Vault.
 </h3>
 
 ---
@@ -66,7 +66,7 @@
 
 **Dictator (Rust)** переносит весь опыт «Карманного Джарвиса» на **Linux (X11 и Wayland)** и **Windows (10/11)** в виде быстрых нативных бинарников без виртуальных машин, с готовыми установщиками **`.deb`, `.AppImage`, Flatpak, `.msi` и `winget`**.
 
-| Возможность | Официальный Dictator (macOS) | Dictator Rust `v1.0` (Linux и Windows) |
+| Возможность | Официальный Dictator (macOS) | Dictator Rust `v1.1` (Linux и Windows) |
 | --- | :---: | :---: |
 | **Платформы** | Только macOS 14+ | **Linux (X11 и Wayland) и Windows 10/11** |
 | **Нативный GUI** | SwiftUI / Loom | **Нативный Rust GUI по Apple HIG (`dictator-gui`)** — физика пружин, Liquid Glass `Ctrl+K`, Dark/Light/Mono, двуязычный интерфейс RU/EN, Reduce Motion |
@@ -77,7 +77,8 @@
 | **Векторная память Deep Memory** | JSON + поиск | **Локальный 256-мерный векторный индекс + двуязычный RU/EN стемминг + гибридный RRF-поиск + проактивная подстановка фактов в контекст** |
 | **Telegram-бот удалённого управления** | Long polling + `/pair` + подтверждения | **Полный Bot API long polling, привязка `/pair <код>`, голос/файлы, inline-кнопки Разрешить/Отклонить** |
 | **MCP, Skills и автономный кодинг** | Stdio MCP + плагины | **Постоянный stdio MCP-клиент (`mcp__server__tool`), навыки `SKILL.md`, субагенты и встроенный инструмент `codex_exec`** |
-| **Безопасность и Vault секретов** | Keychain + правила | **Хранилище XChaCha20-Poly1305 (ключ `0600`, AAD) + режимы `ask`/`auto`/`readonly` + glob-правила + защита от SSRF** |
+| **Безопасность, песочница ОС и Vault** | macOS VM + Keychain + правила | **Песочница ядра ОС без VM (Linux Landlock LSM / `bwrap` блокирует `~/.ssh` и `tdata` с `EACCES`, Windows Win32 Job Object + UI-изоляция, очистка секретов env, живой Self-Test) + XChaCha20-Poly1305 Vault (`0600`) + `ask`/`auto`/`readonly` + защита от SSRF** |
+| **Локальный IPC (`tdesktop`)** | Unix-сокет `agent.sock` | **Нативный Unix-сокет (`$XDG_RUNTIME_DIR/dictator.sock`, `0600`) + Loopback HTTP JSON (`127.0.0.1:8787`)** |
 | **Установщики** | `.dmg` | **`.deb`, `.AppImage`, манифест Flatpak, `.msi`-установщик, манифесты `winget`, портативные `.tar.gz` / `.zip`** |
 | **Потребление памяти** | Debian VM (4+ ГБ RAM) | **~20–50 МБ RAM нативные бинарники Rust (`dictator` и `dictator-gui`)** |
 
@@ -90,13 +91,13 @@
 ### Linux
 - **Debian / Ubuntu (`.deb`):**
   ```bash
-  sudo apt install ./dictator_1.0.0_amd64.deb
+  sudo apt install ./dictator_1.1.0_amd64.deb
   dictator-gui
   ```
 - **Универсальный портативный `.AppImage`:**
   ```bash
-  chmod +x Dictator-1.0.0-x86_64.AppImage
-  ./Dictator-1.0.0-x86_64.AppImage
+  chmod +x Dictator-1.1.0-x86_64.AppImage
+  ./Dictator-1.1.0-x86_64.AppImage
   ```
 - **Архив `.tar.gz`:**
   ```bash
@@ -110,7 +111,7 @@
 
 ### Windows (10 / 11)
 - **Установщик Windows (`.msi`) — рекомендуется:**
-  Запустите **`Dictator-1.0.0-x86_64.msi`** — установит `dictator-gui.exe` и `dictator.exe`, добавит `dictator` в `PATH` и создаст ярлык в меню «Пуск».
+  Запустите **`Dictator-1.1.0-x86_64.msi`** — установит `dictator-gui.exe` и `dictator.exe`, добавит `dictator` в `PATH` и создаст ярлык в меню «Пуск».
 - **Windows Package Manager (`winget`):**
   Готовые манифесты лежат в [`packaging/windows/winget/`](packaging/windows/winget/).
 - **Портативный архив (`.zip`):**

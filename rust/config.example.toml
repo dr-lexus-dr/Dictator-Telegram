@@ -38,7 +38,7 @@ poll_timeout_secs = 30
 enabled = true
 files = true      # list_dir, read_file, write_file
 editing = true    # edit_file, make_dir, move_file, delete_file, search_files
-shell = false     # включайте осознанно: команды идут от вашего пользователя, это не песочница
+shell = false     # включайте осознанно; команды изолируются нативной песочницей ядра [security.sandbox]
 codex = true      # встроенный инструмент codex_exec (делегирование задач локальному OpenAI Codex CLI с подтверждением)
 web = true        # web_fetch, web_search (SSRF-защита от private/loopback/link-local)
 memory = true     # memory_add/list/search/delete
@@ -107,6 +107,19 @@ blocked_tools = []
 # tool = "mcp__*"
 # action = "ask"
 
+[security.sandbox]
+# Нативная песочница ядра ОС без тяжёлой виртуальной машины:
+# - Linux: Landlock LSM (auto) или bubblewrap (bwrap) — блокирует ~/.ssh, TelegramDesktop/tdata и запись вне workspace (EACCES)
+# - Windows: Win32 Job Object + UI Restrictions (лимит RAM/процессов, запрет буфера/рабочего стола, авто-kill дерева процессов)
+enabled = true
+backend = "auto"          # auto | landlock | bwrap | off
+memory_limit_mb = 1024
+max_processes = 64
+scrub_env_secrets = true  # удаляет API-ключи, токены Telegram и облачные секреты из env дочерних процессов
+allow_network = true
+extra_read_paths = []
+extra_write_paths = []
+
 [api]
 enabled = false
 bind = "127.0.0.1:8787"
@@ -114,6 +127,9 @@ token_env = "DICTATOR_API_TOKEN"
 # token = "длинный-случайный-секрет"
 # Без токена API разрешено только на loopback-адресе.
 allow_unauthenticated_loopback = true
+# Нативный Unix-сокет (0600) для интеграции с Telegram Desktop (tdesktop) на Linux:
+ipc_enabled = true
+# ipc_socket = "/run/user/1000/dictator.sock" # по умолчанию $XDG_RUNTIME_DIR/dictator.sock
 
 [mcp]
 enabled = false

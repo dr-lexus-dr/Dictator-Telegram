@@ -30,6 +30,201 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             ),
         );
 
+        // ─── OS KERNEL SANDBOX CARD ───
+        let probe = dictator_core::sandbox::probe_sandbox(&state.config.security.sandbox);
+        section_caption(
+            ui,
+            palette,
+            lang.t(
+                "OS Kernel Sandbox (Zero-VM Isolation)",
+                "Песочница ядра ОС (изоляция без VM)",
+            ),
+        );
+        settings_card(ui, palette, |ui| {
+            let status_color = if probe.enabled && probe.supported {
+                palette.mint
+            } else if probe.enabled {
+                palette.amber
+            } else {
+                palette.rose
+            };
+            let backend_title = match probe.backend.as_str() {
+                "landlock" => lang.t("Linux Landlock LSM Active", "Linux Landlock LSM активен"),
+                "bwrap" => lang.t("Linux Bubblewrap (bwrap)", "Linux Bubblewrap (bwrap)"),
+                "win32-job" => lang.t(
+                    "Win32 Job Object + UI Isolation",
+                    "Win32 Job Object + UI-изоляция",
+                ),
+                "off" => lang.t("OS Sandbox Disabled", "Песочница ОС выключена"),
+                _ => lang.t("Basic Process Isolation", "Базовая изоляция процессов"),
+            };
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Shield, status_color)),
+                backend_title,
+                &probe.detail,
+                |ui| {
+                    let btn_label = if state.sandbox_test_busy {
+                        lang.t("Testing…", "Проверка…")
+                    } else {
+                        lang.t("Run Self-Test", "Тест защиты")
+                    };
+                    if secondary_button(ui, palette, btn_label, !state.sandbox_test_busy).clicked()
+                    {
+                        state.sandbox_test_busy = true;
+                        let ws = state.runtime.workspace_dir.clone();
+                        let cfg = state.config.security.sandbox.clone();
+                        state.backend.run_sandbox_self_test(ws, cfg);
+                    }
+                },
+            );
+
+            if let Some(res) = &state.sandbox_test_result {
+                row_divider(ui, palette, 52.0);
+                let (icon, color, title) = if res.passed {
+                    (
+                        IconKind::Check,
+                        palette.mint,
+                        format!(
+                            "{} ({} ms)",
+                            lang.t("Self-Test Passed", "Тест песочницы пройден"),
+                            res.elapsed_ms
+                        ),
+                    )
+                } else {
+                    (
+                        IconKind::Shield,
+                        palette.rose,
+                        format!(
+                            "{} ({} ms)",
+                            lang.t("Self-Test Failed", "Тест песочницы не пройден"),
+                            res.elapsed_ms
+                        ),
+                    )
+                };
+                settings_row(
+                    ui,
+                    palette,
+                    Some((icon, color)),
+                    &title,
+                    &res.summary,
+                    |_| {},
+                );
+            }
+
+            row_divider(ui, palette, 52.0);
+            let mut sb_enabled = state.config.security.sandbox.enabled;
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Shield, palette.telegram)),
+                lang.t("Enforce OS kernel sandbox", "Включить песочницу ядра ОС"),
+                if cfg!(target_os = "linux") {
+                    lang.t(
+                        "Blocks ~/.ssh, TelegramDesktop/tdata, and host writes outside workspace at kernel level (EACCES)",
+                        "Блокирует ~/.ssh, TelegramDesktop/tdata и запись вне workspace на уровне ядра (EACCES)",
+                    )
+                } else {
+                    lang.t(
+                        "Enforces Win32 Job Object memory/process caps, blocks clipboard/desktop, kills process trees",
+                        "Лимиты памяти/процессов Win32 Job Object, блокировка буфера/рабочего стола и авто-kill дерева",
+                    )
+                },
+                |ui| {
+                    if settings_switch(ui, palette, &mut sb_enabled) {
+                        state.config.security.sandbox.enabled = sb_enabled;
+                        state.save_config();
+                        state.refresh_doctor();
+                    }
+                },
+            );
+
+            if cfg!(target_os = "linux") {
+                row_divider(ui, palette, 52.0);
+                let mut backend_idx = match state.config.security.sandbox.backend.as_str() {
+                    "bwrap" => 1,
+                    "off" => 2,
+                    _ => 0,
+                };
+                settings_row(
+                    ui,
+                    palette,
+                    Some((IconKind::Sliders, palette.secondary)),
+                    lang.t("Linux sandbox backend", "Движок песочницы Linux"),
+                    lang.t(
+                        "Landlock LSM (zero-config) or bwrap namespaces",
+                        "Landlock LSM (из коробки) или bwrap namespaces",
+                    ),
+                    |ui| {
+                        if segmented_control(
+                            ui,
+                            palette,
+                            "linux_sandbox_backend",
+                            &["Landlock", "bwrap", "Off"],
+                            &mut backend_idx,
+                        ) {
+                            state.config.security.sandbox.backend = match backend_idx {
+                                1 => "bwrap",
+                                2 => "off",
+                                _ => "auto",
+                            }
+                            .to_string();
+                            state.config.security.sandbox.enabled = backend_idx != 2;
+                            state.save_config();
+                            state.refresh_doctor();
+                        }
+                    },
+                );
+            }
+
+            row_divider(ui, palette, 52.0);
+            let mut scrub = state.config.security.sandbox.scrub_env_secrets;
+            settings_row(
+                ui,
+                palette,
+                Some((IconKind::Secrets, palette.amber)),
+                lang.t("Scrub secrets from child env", "Очищать секреты из env"),
+                lang.t(
+                    "Strips API keys, Telegram bot tokens, and cloud secrets before spawning shell commands",
+                    "Удаляет API-ключи, токены Telegram и облачные секреты перед запуском shell-команд",
+                ),
+                |ui| {
+                    if settings_switch(ui, palette, &mut scrub) {
+                        state.config.security.sandbox.scrub_env_secrets = scrub;
+                        state.save_config();
+                    }
+                },
+            );
+
+            if cfg!(unix) {
+                row_divider(ui, palette, 52.0);
+                let mut ipc = state.config.api.ipc_enabled;
+                let sock_path = state
+                    .config
+                    .api
+                    .resolved_ipc_socket(&state.runtime.data_dir);
+                let sock_sub = format!("unix://{} (0600)", sock_path.display());
+                settings_row(
+                    ui,
+                    palette,
+                    Some((IconKind::Terminal, palette.violet)),
+                    lang.t(
+                        "Native Unix socket IPC (tdesktop)",
+                        "Нативный Unix-сокет IPC (tdesktop)",
+                    ),
+                    &sock_sub,
+                    |ui| {
+                        if settings_switch(ui, palette, &mut ipc) {
+                            state.config.api.ipc_enabled = ipc;
+                            state.save_config();
+                            state.refresh_doctor();
+                        }
+                    },
+                );
+            }
+        });
+
         // ─── CAPABILITIES CARD ───
         section_caption(
             ui,
@@ -45,13 +240,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 lang.t("Allow shell execution", "Разрешить выполнение shell-команд"),
                 if cfg!(windows) {
                     lang.t(
-                        "Runs `cmd /C` inside workspace with your user privileges (opt-in)",
-                        "Выполняет `cmd /C` в workspace с правами пользователя (opt-in)",
+                        "Runs `cmd /C` inside workspace with Win32 Job Object isolation (opt-in)",
+                        "Выполняет `cmd /C` в workspace под Win32 Job Object (opt-in)",
                     )
                 } else {
                     lang.t(
-                        "Runs `sh -c` inside workspace with your user privileges (opt-in)",
-                        "Выполняет `sh -c` в workspace с правами пользователя (opt-in)",
+                        "Runs `sh -c` inside workspace with Landlock LSM kernel isolation (opt-in)",
+                        "Выполняет `sh -c` в workspace под изоляцией ядра Landlock LSM (opt-in)",
                     )
                 },
                 |ui| {

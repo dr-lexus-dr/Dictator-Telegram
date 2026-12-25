@@ -414,6 +414,8 @@ pub struct AppState {
     pub new_rule_tool: String,
     pub new_rule_arg: String,
     pub new_rule_action: usize,
+    pub sandbox_test_busy: bool,
+    pub sandbox_test_result: Option<dictator_core::sandbox::SandboxSelfTestResult>,
 
     // Secrets Page
     pub secret_name_draft: String,
@@ -532,6 +534,8 @@ impl AppState {
             new_rule_tool: String::new(),
             new_rule_arg: String::new(),
             new_rule_action: 1,
+            sandbox_test_busy: false,
+            sandbox_test_result: None,
             secret_name_draft: String::new(),
             secret_value_draft: String::new(),
             updates_diag_open: false,
@@ -853,12 +857,31 @@ impl AppState {
             "Voice Output (TTS): {} (auto-speak: {}, voice: {})",
             self.config.ui.tts_provider, self.config.ui.voice_replies, self.config.ui.tts_voice
         ));
+        let sandbox_probe = dictator_core::sandbox::probe_sandbox(&self.config.security.sandbox);
         lines.push(format!(
             "Security: mode={}, full_access={}, shell={}",
             self.runtime.policy.mode(),
             self.runtime.policy.full_access(),
             self.config.tools.shell
         ));
+        lines.push(format!(
+            "OS Sandbox: {} (supported: {}) — {}",
+            sandbox_probe.backend, sandbox_probe.supported, sandbox_probe.detail
+        ));
+        if cfg!(unix) {
+            lines.push(format!(
+                "IPC Socket (tdesktop): {} ({})",
+                if self.config.api.ipc_enabled {
+                    "enabled"
+                } else {
+                    "disabled"
+                },
+                self.config
+                    .api
+                    .resolved_ipc_socket(&self.runtime.data_dir)
+                    .display()
+            ));
+        }
         lines.push(format!(
             "Stores: {} memories, {} tasks, {} agents, {} automations, {} secrets, {} MCP servers",
             self.runtime.memory.list(500).len(),
@@ -1115,6 +1138,16 @@ impl AppState {
                 BackendEvent::WhisperModelError { filename, error } => {
                     self.whisper_downloading = None;
                     self.show_toast(format!("Whisper download ({filename}) failed: {error}"));
+                }
+                BackendEvent::SandboxSelfTestDone(res) => {
+                    self.sandbox_test_busy = false;
+                    let toast = if res.passed {
+                        format!("Sandbox self-test PASSED ({} ms)", res.elapsed_ms)
+                    } else {
+                        format!("Sandbox self-test FAILED: {}", res.summary)
+                    };
+                    self.sandbox_test_result = Some(res);
+                    self.show_toast(toast);
                 }
             }
         }

@@ -104,6 +104,7 @@ pub enum BackendEvent {
         filename: String,
         error: String,
     },
+    SandboxSelfTestDone(dictator_core::sandbox::SandboxSelfTestResult),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -770,6 +771,18 @@ impl BackendBridge {
                     });
                 }
             }
+        });
+    }
+
+    pub fn run_sandbox_self_test(
+        &self,
+        workspace: PathBuf,
+        cfg: dictator_core::config::SandboxConfig,
+    ) {
+        let tx = self.tx.clone();
+        self.rt.spawn(async move {
+            let res = dictator_core::sandbox::run_sandbox_self_test(&workspace, &cfg).await;
+            let _ = tx.send(BackendEvent::SandboxSelfTestDone(res));
         });
     }
 

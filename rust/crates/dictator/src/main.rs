@@ -324,9 +324,8 @@ async fn cmd_doctor(cli: &Cli) -> Result<()> {
             yes_no(config.tools.shell)
         );
         if config.tools.shell {
-            println!(
-                "  Внимание: shell включён; команды выполняются в workspace от вашего пользователя."
-            );
+            let probe = dictator_core::sandbox::probe_sandbox(&config.security.sandbox);
+            println!("  Песочница shell: {} ({})", probe.backend, probe.detail);
         }
     } else {
         println!("Инструменты: выключены");
@@ -345,6 +344,28 @@ async fn cmd_doctor(cli: &Cli) -> Result<()> {
         yes_no(config.automations.enabled),
         config.automations.tick_secs.max(1)
     );
+    let sandbox_probe = dictator_core::sandbox::probe_sandbox(&config.security.sandbox);
+    println!(
+        "Песочница ОС: {} (поддержка ядра: {}) — {}",
+        sandbox_probe.backend,
+        if sandbox_probe.supported {
+            "да"
+        } else {
+            "нет"
+        },
+        sandbox_probe.detail
+    );
+    if cfg!(unix) {
+        println!(
+            "IPC-сокет (tdesktop): {} (unix://{}, права 0600)",
+            if config.api.ipc_enabled {
+                "включён"
+            } else {
+                "выключен"
+            },
+            config.api.resolved_ipc_socket(&paths::data_dir()).display()
+        );
+    }
     println!(
         "API: {} (bind {}, токен: {})",
         yes_no(config.api.enabled),

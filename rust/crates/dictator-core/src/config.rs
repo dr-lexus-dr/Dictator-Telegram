@@ -379,6 +379,43 @@ impl Default for TranscriptionConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
+pub struct SandboxConfig {
+    /// Enforce OS-native kernel isolation (`Landlock LSM` / `bwrap` on Linux,
+    /// `Job Objects + UI Restrictions` on Windows) for agent subprocesses.
+    pub enabled: bool,
+    /// `auto` (recommended: Linux Landlock LSM / Windows Job Object), `landlock`, `bwrap`, or `off`.
+    pub backend: String,
+    /// Per-process memory limit in megabytes (enforced via Win32 Job Object on Windows).
+    pub memory_limit_mb: u64,
+    /// Maximum active processes inside the sandboxed process tree.
+    pub max_processes: u32,
+    /// Strip sensitive API keys, bot tokens, and cloud secrets from child process environments.
+    pub scrub_env_secrets: bool,
+    /// Allow network access inside `bwrap` sandboxes (`false` adds `--unshare-net`).
+    pub allow_network: bool,
+    /// Additional host paths granted read-only access inside the Linux sandbox.
+    pub extra_read_paths: Vec<PathBuf>,
+    /// Additional host paths granted read-write access inside the Linux sandbox.
+    pub extra_write_paths: Vec<PathBuf>,
+}
+
+impl Default for SandboxConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            backend: "auto".into(),
+            memory_limit_mb: 1024,
+            max_processes: 64,
+            scrub_env_secrets: true,
+            allow_network: true,
+            extra_read_paths: Vec::new(),
+            extra_write_paths: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SecurityConfig {
     /// `ask` (approve risky tools), `auto` (allow risky tools) or `readonly`.
     pub approval_mode: String,
@@ -386,6 +423,8 @@ pub struct SecurityConfig {
     pub blocked_tools: Vec<String>,
     /// Ordered policy rules; first matching rule wins.
     pub rules: Vec<PolicyRuleConfig>,
+    /// Native OS kernel sandbox configuration (no VM required).
+    pub sandbox: SandboxConfig,
 }
 
 impl Default for SecurityConfig {
@@ -395,6 +434,7 @@ impl Default for SecurityConfig {
             full_access: false,
             blocked_tools: Vec::new(),
             rules: Vec::new(),
+            sandbox: SandboxConfig::default(),
         }
     }
 }
@@ -420,6 +460,11 @@ pub struct ApiConfig {
     pub token: Option<String>,
     /// When no token is configured, only accept loopback clients.
     pub allow_unauthenticated_loopback: bool,
+    /// Serve native Unix domain socket IPC (`0600`) alongside loopback HTTP for `tdesktop`.
+    pub ipc_enabled: bool,
+    /// Optional custom Unix domain socket path. Defaults to `$XDG_RUNTIME_DIR/dictator.sock`
+    /// (or `<data_dir>/dictator.sock` if `XDG_RUNTIME_DIR` is unset).
+    pub ipc_socket: Option<String>,
 }
 
 impl Default for ApiConfig {
@@ -430,6 +475,8 @@ impl Default for ApiConfig {
             token_env: "DICTATOR_API_TOKEN".into(),
             token: None,
             allow_unauthenticated_loopback: true,
+            ipc_enabled: true,
+            ipc_socket: None,
         }
     }
 }
@@ -447,6 +494,24 @@ impl ApiConfig {
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(ToOwned::to_owned)
+    }
+
+    pub fn resolved_ipc_socket(&self, data_dir: &Path) -> PathBuf {
+        if let Some(custom) = self
+            .ipc_socket
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            return PathBuf::from(custom);
+        }
+        if let Ok(runtime_dir) = env::var("XDG_RUNTIME_DIR") {
+            let trimmed = runtime_dir.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed).join("dictator.sock");
+            }
+        }
+        data_dir.join("dictator.sock")
     }
 }
 

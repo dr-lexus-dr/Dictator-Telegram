@@ -11,6 +11,7 @@ pub mod memory;
 pub mod offline_stt;
 pub mod paths;
 pub mod runtime;
+pub mod sandbox;
 pub mod secrets;
 pub mod security;
 pub mod session;
