@@ -624,9 +624,7 @@ fn starter_prompt_card(
         egui::Sense::hover()
     };
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 72.0), sense);
-    let fill = if enabled && resp.is_pointer_button_down_on() {
-        palette.surface_hover
-    } else if enabled && resp.hovered() {
+    let fill = if enabled && (resp.is_pointer_button_down_on() || resp.hovered()) {
         palette.surface_hover
     } else {
         palette.surface

@@ -27,7 +27,6 @@ pub struct DictatorPalette {
     pub destructive_fill: Color32,
     pub border: Color32,
     pub hero_border: Color32,
-    pub hero_status_fill: Color32,
     pub switch_on: Color32,
     pub switch_off: Color32,
     pub segment_selection: Color32,
@@ -120,7 +119,6 @@ impl DictatorPalette {
                 destructive_fill: Color32::from_rgb(0xE1, 0x1D, 0x48),
                 border: Color32::from_rgba_unmultiplied(255, 255, 255, 16),
                 hero_border: Color32::from_rgba_unmultiplied(255, 255, 255, 24),
-                hero_status_fill: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
                 switch_on: if monochrome {
                     Color32::from_rgb(0xE2, 0xE8, 0xF0)
                 } else {
@@ -165,7 +163,6 @@ impl DictatorPalette {
                 destructive_fill: Color32::from_rgb(0xE1, 0x1D, 0x48),
                 border: Color32::from_rgba_unmultiplied(15, 23, 42, 18),
                 hero_border: Color32::from_rgba_unmultiplied(15, 23, 42, 24),
-                hero_status_fill: Color32::from_rgba_unmultiplied(15, 23, 42, 10),
                 switch_on: if monochrome {
                     Color32::from_rgb(0x0F, 0x17, 0x2A)
                 } else {

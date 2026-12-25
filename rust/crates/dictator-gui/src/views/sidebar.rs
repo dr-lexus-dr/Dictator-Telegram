@@ -61,9 +61,9 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                 |ui| {
                                     let (pill_r, pill_resp) = ui
                                         .allocate_exact_size(Vec2::new(26.0, 18.0), Sense::click());
-                                    let bg = if pill_resp.is_pointer_button_down_on() {
-                                        palette.surface_hover
-                                    } else if pill_resp.hovered() {
+                                    let bg = if pill_resp.is_pointer_button_down_on()
+                                        || pill_resp.hovered()
+                                    {
                                         palette.surface_hover
                                     } else {
                                         palette.surface
@@ -272,9 +272,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         palette,
                         selected,
                     );
-                    let label_col = if selected {
-                        palette.text
-                    } else if resp.hovered() {
+                    let label_col = if selected || resp.hovered() {
                         palette.text
                     } else {
                         palette.secondary
