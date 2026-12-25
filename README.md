@@ -66,7 +66,7 @@ Telegram's official [Dictator](https://github.com/TelegramMessenger/Dictator) is
 
 **Dictator (Rust)** brings the full Pocket Jarvis experience natively to **Linux (X11 & Wayland)** and **Windows (10/11)** as fast, compact Rust binaries with **native `.deb`, `.AppImage`, Flatpak, `.msi`, and `winget` installers** — no virtual machine required.
 
-| Feature | Official Dictator (macOS) | Dictator Rust `v1.1` (Linux & Windows) |
+| Feature | Official Dictator (macOS) | Dictator Rust `v1.2` (Linux, Windows & macOS) |
 | --- | :---: | :---: |
 | **OS Support** | macOS 14+ only (4 GB VM) | **Linux (X11 & Wayland), Windows 10/11 & macOS Apple Silicon (`.dmg`, zero-VM)** |
 | **Native Desktop GUI** | SwiftUI / Loom | **Apple HIG Spring-Physics Native Rust GUI (`dictator-gui`)** — WCAG 4.5:1+ Dark/Light/Mono themes, Liquid Glass `Ctrl+K` Command Palette, momentum 3D neural orb, Reduce Motion |
@@ -91,13 +91,13 @@ Download the latest release from **[GitHub Releases](https://github.com/dr-lexus
 ### Linux
 - **Debian / Ubuntu (`.deb`):**
   ```bash
-  sudo apt install ./dictator_1.1.0_amd64.deb
+  sudo apt install ./dictator_1.2.0_amd64.deb
   dictator-gui
   ```
 - **Universal Portable (`.AppImage`):**
   ```bash
-  chmod +x Dictator-1.1.0-x86_64.AppImage
-  ./Dictator-1.1.0-x86_64.AppImage
+  chmod +x Dictator-1.2.0-x86_64.AppImage
+  ./Dictator-1.2.0-x86_64.AppImage
   ```
 - **Tarball (`.tar.gz`):**
   ```bash
@@ -111,7 +111,7 @@ Download the latest release from **[GitHub Releases](https://github.com/dr-lexus
 
 ### Windows (10 / 11)
 - **Windows Installer (`.msi`) — Recommended:**
-  Double-click **`Dictator-1.1.0-x86_64.msi`** (installs `dictator-gui.exe` + `dictator.exe`, adds `dictator` to your `PATH`, and creates a Start Menu shortcut).
+  Double-click **`Dictator-1.2.0-x86_64.msi`** (installs `dictator-gui.exe` + `dictator.exe`, adds `dictator` to your `PATH`, and creates a Start Menu shortcut).
 - **Windows Package Manager (`winget`):**
   Manifests are included in [`packaging/windows/winget/`](packaging/windows/winget/).
 - **Portable Archive (`.zip`):**

@@ -66,7 +66,7 @@
 
 **Dictator (Rust)** переносит весь опыт «Карманного Джарвиса» на **Linux (X11 и Wayland)** и **Windows (10/11)** в виде быстрых нативных бинарников без виртуальных машин, с готовыми установщиками **`.deb`, `.AppImage`, Flatpak, `.msi` и `winget`**.
 
-| Возможность | Официальный Dictator (macOS) | Dictator Rust `v1.1` (Linux и Windows) |
+| Возможность | Официальный Dictator (macOS) | Dictator Rust `v1.2` (Linux, Windows и macOS) |
 | --- | :---: | :---: |
 | **Платформы** | Только macOS 14+ (4 ГБ VM) | **Linux (X11/Wayland), Windows 10/11 и macOS Apple Silicon (`.dmg`, без VM)** |
 | **Нативный GUI** | SwiftUI / Loom | **Нативный Rust GUI по Apple HIG (`dictator-gui`)** — физика пружин, Liquid Glass `Ctrl+K`, Dark/Light/Mono, двуязычный интерфейс RU/EN, Reduce Motion |
@@ -91,13 +91,13 @@
 ### Linux
 - **Debian / Ubuntu (`.deb`):**
   ```bash
-  sudo apt install ./dictator_1.1.0_amd64.deb
+  sudo apt install ./dictator_1.2.0_amd64.deb
   dictator-gui
   ```
 - **Универсальный портативный `.AppImage`:**
   ```bash
-  chmod +x Dictator-1.1.0-x86_64.AppImage
-  ./Dictator-1.1.0-x86_64.AppImage
+  chmod +x Dictator-1.2.0-x86_64.AppImage
+  ./Dictator-1.2.0-x86_64.AppImage
   ```
 - **Архив `.tar.gz`:**
   ```bash
@@ -111,7 +111,7 @@
 
 ### Windows (10 / 11)
 - **Установщик Windows (`.msi`) — рекомендуется:**
-  Запустите **`Dictator-1.1.0-x86_64.msi`** — установит `dictator-gui.exe` и `dictator.exe`, добавит `dictator` в `PATH` и создаст ярлык в меню «Пуск».
+  Запустите **`Dictator-1.2.0-x86_64.msi`** — установит `dictator-gui.exe` и `dictator.exe`, добавит `dictator` в `PATH` и создаст ярлык в меню «Пуск».
 - **Windows Package Manager (`winget`):**
   Готовые манифесты лежат в [`packaging/windows/winget/`](packaging/windows/winget/).
 - **Портативный архив (`.zip`):**
