@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: dr-lexus-dr.Dictator
-PackageVersion: 1.0.0
+PackageVersion: 1.1.0
 InstallerType: msi
 Scope: user
 UpgradeBehavior: install
@@ -9,7 +9,7 @@ Commands:
   - dictator-gui
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.0.0/Dictator-1.0.0-x86_64.msi
-    InstallerSha256: AFB653E14FBA11E539BC1EEF6394831B9ED35DB67FD47C2F9F87DA20121E8873
+    InstallerUrl: https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.1.0/Dictator-1.1.0-x86_64.msi
+    InstallerSha256: 244074FAE86D889547BF318F08648CA1F0ADF37ADAFECC80FC5C8CCDE24121F7
 ManifestType: installer
 ManifestVersion: 1.6.0
