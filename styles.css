@@ -3,8 +3,9 @@
   --font-display: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --dt-page: #262626;
-  --dt-page-elev: #2c2c2c;
+  --dt-page: #242426;
+  --dt-page-deep: #1c1c1e;
+  --dt-page-elev: #2c2c2e;
   --dt-ink: #ffffff;
   --dt-ink-sub: rgba(255, 255, 255, 0.76);
   --dt-ink-lead: rgba(255, 255, 255, 0.66);
@@ -12,7 +13,7 @@
   --dt-card: rgba(255, 255, 255, 0.04);
   --dt-card-hover: rgba(255, 255, 255, 0.075);
   --dt-border: rgba(255, 255, 255, 0.11);
-  --dt-border-strong: rgba(255, 255, 255, 0.22);
+  --dt-border-strong: rgba(255, 255, 255, 0.24);
 
   /* Simulated Desktop App (Light by default, Dark in html.nite) */
   --dw-bg: #ffffff;
@@ -32,12 +33,17 @@
   --dw-seg-bg: #e8e8ea;
   --dw-seg-on: #ffffff;
   --dw-hud: #111111;
-  --dw-sheet: rgba(255, 255, 255, 0.94);
+  --dw-sheet: rgba(255, 255, 255, 0.96);
+
+  --slide-glow-x: 50%;
+  --slide-glow-y: 36%;
+  --tour-p: 0;
 }
 
 html.nite {
-  --dt-page: #171717;
-  --dt-page-elev: #1e1e1e;
+  --dt-page: #141415;
+  --dt-page-deep: #0c0c0d;
+  --dt-page-elev: #1c1c1e;
 
   --dw-bg: #0b0b0c;
   --dw-side: #1c1c1e;
@@ -56,7 +62,7 @@ html.nite {
   --dw-seg-bg: #262629;
   --dw-seg-on: #48484a;
   --dw-hud: #161618;
-  --dw-sheet: rgba(28, 28, 30, 0.94);
+  --dw-sheet: rgba(28, 28, 30, 0.96);
 }
 
 *,
@@ -77,12 +83,10 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(900px 540px at 50% -60px, rgba(255, 255, 255, 0.055), transparent 70%),
-    linear-gradient(180deg, var(--dt-page) 0%, var(--dt-page) 100%);
+  background: var(--dt-page);
   color: var(--dt-ink);
-  overflow-x: hidden;
-  transition: background-color 260ms ease;
+  overflow-x: clip;
+  transition: background-color 300ms ease;
 }
 
 a {
@@ -96,21 +100,69 @@ button {
   cursor: pointer;
 }
 
-/* ─── TOP NAVIGATION BAR (52px, exact official proportion) ─── */
+/* ─── AMBIENT ARCHITECTURAL STAGE BACKDROP ─── */
+.dt-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.dt-bg-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, #000 0%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, #000 0%, transparent 80%);
+  opacity: 0.45;
+}
+
+.dt-ambient-glow {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(640px 420px at var(--slide-glow-x) var(--slide-glow-y), rgba(255, 255, 255, 0.09), transparent 68%),
+    radial-gradient(520px 360px at 80% 75%, rgba(255, 255, 255, 0.035), transparent 70%);
+  transition: background-position 900ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+main,
+.dt-header {
+  position: relative;
+  z-index: 1;
+}
+
+/* ─── TOP NAVIGATION BAR (52px + scroll progress hairline) ─── */
 .dt-header {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 50;
   height: 52px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(38, 38, 38, 0.78);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(36, 36, 38, 0.74);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
   transition: background-color 260ms ease;
 }
 
 html.nite .dt-header {
-  background: rgba(23, 23, 23, 0.82);
+  background: rgba(20, 20, 21, 0.8);
+}
+
+.dt-scroll-progress {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.35), #ffffff);
+  pointer-events: none;
+  will-change: transform;
 }
 
 .dt-header-inner {
@@ -138,7 +190,7 @@ html.nite .dt-header {
   align-items: center;
   font-size: 14px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.76);
+  color: rgba(255, 255, 255, 0.72);
   transition: color 160ms ease;
 }
 
@@ -161,7 +213,7 @@ html.nite .dt-header {
 .dt-header-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .dt-hdr-btn {
@@ -170,17 +222,21 @@ html.nite .dt-header {
   gap: 6px;
   background: transparent;
   border: 0;
-  padding: 6px 8px;
+  padding: 6px 9px;
   border-radius: 8px;
   font-size: 13.5px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.84);
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
 }
 
 .dt-hdr-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.09);
   color: #ffffff;
+}
+
+.dt-hdr-btn:active {
+  transform: scale(0.96);
 }
 
 .dt-hdr-icon-btn {
@@ -191,19 +247,28 @@ html.nite .dt-header {
   border-radius: 999px;
 }
 
-/* ─── HERO STAGE ─── */
-.dt-hero {
+/* ─── STICKY SCROLL-DRIVEN HERO STORY (#story — 540vh desktop) ─── */
+.dt-story {
   position: relative;
+  height: 540vh;
+}
+
+.dt-stage-sticky {
+  position: sticky;
+  top: 52px;
+  height: calc(100vh - 52px);
+  min-height: 620px;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 26px 24px 68px;
+  padding: 20px 24px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
 }
 
-/* Top Platform Switcher Pill (exact .ptab-pill frosted capsule) */
+/* Top Platform Switcher Pill */
 .dt-switcher {
   position: relative;
   display: inline-grid;
@@ -212,9 +277,11 @@ html.nite .dt-header {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  margin-bottom: 24px;
+  border-top-color: rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  margin-bottom: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
 }
 
 .dt-switcher-pill {
@@ -225,8 +292,8 @@ html.nite .dt-header {
   height: calc(100% - 8px);
   border-radius: 999px;
   background: #ffffff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-  transition: transform 360ms cubic-bezier(0.3, 1.25, 0.45, 1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  transition: transform 420ms cubic-bezier(0.3, 1.25, 0.45, 1);
   pointer-events: none;
 }
 
@@ -243,15 +310,14 @@ html.nite .dt-header {
   z-index: 1;
   border: 0;
   background: transparent;
-  padding: 7px 14px;
+  padding: 6px 14px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   transition: color 200ms ease;
 }
 
@@ -259,40 +325,50 @@ html.nite .dt-header {
   color: #111111;
 }
 
-/* Hero Display Title & Subtitle */
+/* Dynamic Hero Headline Stack (smooth crossfade + vertical spring) */
 .dt-hero-copy {
-  min-height: 112px;
+  position: relative;
+  min-height: 92px;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  margin-bottom: 22px;
+  margin-bottom: 14px;
 }
 
 .dt-hero-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(44px, 6.2vw, 68px);
+  font-size: clamp(38px, 5.4vw, 64px);
   font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.036em;
-  color: #ffffff;
-  transition: opacity 220ms ease, transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  line-height: 1.04;
+  letter-spacing: -0.038em;
+  background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.84) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: opacity 240ms ease, transform 360ms cubic-bezier(0.16, 1, 0.3, 1), filter 240ms ease;
 }
 
 .dt-hero-sub {
-  margin: 12px 0 0;
-  max-width: 640px;
-  font-size: clamp(16px, 1.7vw, 19px);
-  line-height: 1.45;
+  margin: 9px 0 0;
+  max-width: 650px;
+  font-size: clamp(15px, 1.5vw, 18.5px);
+  line-height: 1.42;
   color: var(--dt-ink-sub);
-  transition: opacity 220ms ease, transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 240ms ease, transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.dt-hero-copy.is-swapping .dt-hero-title,
+.dt-hero-copy.is-swapping .dt-hero-title {
+  opacity: 0;
+  transform: translateY(10px) scale(0.985);
+  filter: blur(4px);
+}
+
 .dt-hero-copy.is-swapping .dt-hero-sub {
   opacity: 0;
-  transform: translateY(6px);
+  transform: translateY(8px);
 }
 
 /* Laptop Stage + Right Tour Controls */
@@ -302,48 +378,66 @@ html.nite .dt-header {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: 22px;
+  perspective: 1400px;
 }
 
 .dt-laptop {
   position: relative;
-  width: min(860px, 100%);
+  width: min(850px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.dt-laptop.is-pulse {
+  transform: scale(0.992);
 }
 
 .dt-bezel {
   position: relative;
   width: 91%;
-  background: #0d0d0e;
+  background: linear-gradient(180deg, #161618 0%, #0b0b0c 100%);
   border-radius: 26px 26px 8px 8px;
-  padding: 13px 13px 12px;
-  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  padding: 12px 12px 11px;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    0 28px 70px rgba(0, 0, 0, 0.55),
-    0 2px 0 rgba(255, 255, 255, 0.08) inset;
+    0 34px 85px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 1px 0 rgba(255, 255, 255, 0.16) inset;
+}
+
+.dt-bezel::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.13) 0%, transparent 34%, transparent 66%, rgba(255, 255, 255, 0.05) 100%);
+  pointer-events: none;
 }
 
 .dt-camera {
   position: absolute;
-  top: 5px;
+  top: 4px;
   left: 50%;
   transform: translateX(-50%);
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #232327;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: #27272b;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 .dt-laptop-base {
   position: relative;
   width: 100%;
-  height: 18px;
-  border-radius: 3px 3px 16px 16px;
-  background: linear-gradient(180deg, #dcdce0 0%, #b9b9c0 55%, #8f8f96 100%);
-  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.45);
+  height: 16px;
+  border-radius: 3px 3px 15px 15px;
+  background: linear-gradient(180deg, #e2e2e6 0%, #babac2 55%, #8a8a92 100%);
+  box-shadow: 0 22px 42px rgba(0, 0, 0, 0.5);
 }
 
 .dt-laptop-notch {
@@ -352,7 +446,7 @@ html.nite .dt-header {
   left: 50%;
   transform: translateX(-50%);
   width: 112px;
-  height: 6px;
+  height: 5px;
   border-radius: 0 0 8px 8px;
   background: linear-gradient(180deg, #9898a0, #b5b5bc);
 }
@@ -361,32 +455,32 @@ html.nite .dt-header {
 .dsim {
   position: relative;
   width: 100%;
-  height: 492px;
+  height: clamp(320px, calc(100vh - 375px), 472px);
   border-radius: 15px;
   overflow: hidden;
   display: grid;
-  grid-template-columns: 204px 1fr;
+  grid-template-columns: 200px 1fr;
   background: var(--dw-bg);
   color: var(--dw-ink);
   text-align: left;
-  transition: background-color 220ms ease, color 220ms ease;
+  transition: background-color 240ms ease, color 240ms ease;
 }
 
 .dw-sidebar {
   background: var(--dw-side);
   border-right: 1px solid var(--dw-sep);
-  padding: 12px 10px 10px;
+  padding: 11px 10px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  transition: background-color 220ms ease, border-color 220ms ease;
+  gap: 6px;
+  transition: background-color 240ms ease, border-color 240ms ease;
 }
 
 .dw-traffic {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 4px 4px;
+  padding: 2px 4px 3px;
 }
 
 .dw-traffic span {
@@ -394,23 +488,28 @@ html.nite .dt-header {
   height: 10px;
   border-radius: 50%;
   background: var(--dw-sep);
+  transition: background-color 200ms ease;
 }
+
+.dsim:hover .dw-traffic span:nth-child(1) { background: rgba(255, 95, 86, 0.75); }
+.dsim:hover .dw-traffic span:nth-child(2) { background: rgba(255, 189, 46, 0.75); }
+.dsim:hover .dw-traffic span:nth-child(3) { background: rgba(39, 201, 63, 0.75); }
 
 .dw-search {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 6px 9px;
+  padding: 5px 9px;
   border-radius: 8px;
   background: var(--dw-field);
   color: var(--dw-gray);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .dw-search kbd {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   padding: 1px 5px;
   border-radius: 4px;
   background: rgba(128, 128, 134, 0.18);
@@ -424,10 +523,10 @@ html.nite .dt-header {
 }
 
 .dw-nav-label {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   color: var(--dw-gray);
-  padding: 6px 8px 2px;
+  padding: 5px 8px 1px;
 }
 
 .dw-nav-item {
@@ -435,19 +534,23 @@ html.nite .dt-header {
   border: 0;
   background: transparent;
   color: var(--dw-ink);
-  padding: 6px 8px;
+  padding: 5.5px 8px;
   border-radius: 8px;
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   text-align: left;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 160ms ease, color 160ms ease, transform 140ms ease;
 }
 
 .dw-nav-item:hover {
   background: rgba(128, 128, 134, 0.12);
+}
+
+.dw-nav-item:active {
+  transform: scale(0.98);
 }
 
 .dw-nav-item.is-active {
@@ -456,8 +559,8 @@ html.nite .dt-header {
 }
 
 .dw-tile {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
   border-radius: 6px;
   background: var(--dw-tile);
   color: var(--dw-glyph);
@@ -478,7 +581,7 @@ html.nite .dw-nav-item.is-active .dw-tile {
 
 .dw-status-card {
   margin-top: auto;
-  padding: 9px 10px;
+  padding: 8px 10px;
   border-radius: 12px;
   background: var(--dw-bg);
   border: 1px solid var(--dw-sep);
@@ -501,22 +604,24 @@ html.nite .dw-nav-item.is-active .dw-tile {
   border-radius: 50%;
   background: var(--dw-ink);
   flex-shrink: 0;
-  animation: dw-pulse-anim 2.2s ease-in-out infinite;
+  box-shadow: 0 0 0 0 rgba(128, 128, 134, 0.5);
+  animation: dw-pulse-ring 2.2s ease-out infinite;
 }
 
-@keyframes dw-pulse-anim {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.82); }
+@keyframes dw-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(128, 128, 134, 0.55); opacity: 1; }
+  70% { box-shadow: 0 0 0 7px rgba(128, 128, 134, 0); opacity: 0.7; }
+  100% { box-shadow: 0 0 0 0 rgba(128, 128, 134, 0); opacity: 1; }
 }
 
 .dw-status-title {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
 }
 
 .dw-status-sub {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--dw-gray);
   white-space: nowrap;
   overflow: hidden;
@@ -524,8 +629,8 @@ html.nite .dw-nav-item.is-active .dw-tile {
 }
 
 .dw-stop-dot {
-  width: 24px;
-  height: 24px;
+  width: 23px;
+  height: 23px;
   border-radius: 999px;
   border: 0;
   background: var(--dw-btn);
@@ -534,37 +639,52 @@ html.nite .dw-nav-item.is-active .dw-tile {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition: transform 120ms ease;
+}
+
+.dw-stop-dot:active {
+  transform: scale(0.9);
 }
 
 /* Main Content Pane Inside Simulated App */
 .dw-main {
   position: relative;
-  padding: 18px 22px;
+  padding: 16px 20px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .dw-view {
   display: none;
   flex-direction: column;
-  gap: 12px;
-  animation: dw-fade 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  gap: 10px;
 }
 
 .dw-view.is-active {
   display: flex;
+  animation: dw-view-in 380ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@keyframes dw-fade {
-  from { opacity: 0; transform: translateY(6px); }
+@keyframes dw-view-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.992); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dw-view.is-active .dw-row-stagger {
+  animation: dw-row-in 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+@keyframes dw-row-in {
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .dw-hero-card {
-  padding: 14px 16px;
-  border-radius: 16px;
+  padding: 12px 15px;
+  border-radius: 15px;
   background: var(--dw-box);
   border: 1px solid var(--dw-sep);
   display: flex;
@@ -580,8 +700,8 @@ html.nite .dw-nav-item.is-active .dw-tile {
 }
 
 .dw-orb-canvas {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   cursor: grab;
   flex-shrink: 0;
@@ -593,7 +713,7 @@ html.nite .dw-nav-item.is-active .dw-tile {
 
 .dw-hero-name {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.1;
@@ -604,10 +724,10 @@ html.nite .dw-nav-item.is-active .dw-tile {
   align-items: center;
   gap: 5px;
   margin-top: 5px;
-  padding: 3px 9px;
+  padding: 2.5px 9px;
   border-radius: 999px;
   background: var(--dw-btn);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--dw-ink);
 }
@@ -627,15 +747,19 @@ html.nite .dw-nav-item.is-active .dw-tile {
   border: 0;
   background: var(--dw-btn);
   color: var(--dw-ink);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: transform 120ms ease, opacity 150ms ease;
+  transition: transform 140ms cubic-bezier(0.3, 1.25, 0.45, 1), opacity 150ms ease;
+}
+
+.dw-btn:hover {
+  opacity: 0.9;
 }
 
 .dw-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .dw-btn-primary {
@@ -644,27 +768,27 @@ html.nite .dw-nav-item.is-active .dw-tile {
 }
 
 .dw-note {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--dw-gray);
   margin: -2px 2px 0;
 }
 
 .dw-sec-title {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--dw-gray);
-  margin: 2px 2px -4px;
+  margin: 1px 2px -4px;
 }
 
 .dw-box {
-  border-radius: 14px;
+  border-radius: 13px;
   background: var(--dw-box);
   border: 1px solid var(--dw-sep);
   overflow: hidden;
 }
 
 .dw-row {
-  padding: 10px 13px;
+  padding: 9px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -684,8 +808,8 @@ html.nite .dw-nav-item.is-active .dw-tile {
 }
 
 .dw-tile-md {
-  width: 26px;
-  height: 26px;
+  width: 25px;
+  height: 25px;
   border-radius: 7px;
   background: var(--dw-tile);
   color: var(--dw-glyph);
@@ -696,25 +820,58 @@ html.nite .dw-nav-item.is-active .dw-tile {
 }
 
 .dw-row-title {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
 }
 
 .dw-row-sub {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--dw-gray);
   line-height: 1.3;
   margin-top: 1px;
 }
 
 .dw-row-meta {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--dw-gray);
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.dw-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dw-ink);
+  opacity: 0.75;
+  animation: dw-pulse-ring 2s ease-out infinite;
+}
+
+/* Routing Speed Bar (Slide 3) */
+.dw-meter {
+  height: 4px;
+  width: 72px;
+  border-radius: 999px;
+  background: var(--dw-sep);
+  overflow: hidden;
+}
+
+.dw-meter > span {
+  display: block;
+  height: 100%;
+  width: 45%;
+  border-radius: inherit;
+  background: var(--dw-ink);
+  animation: dw-sweep 2.2s ease-in-out infinite;
+}
+
+@keyframes dw-sweep {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(120%); }
+  100% { transform: translateX(260%); }
 }
 
 /* macOS Spring Switch */
@@ -740,7 +897,7 @@ html.nite .dw-nav-item.is-active .dw-tile {
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
-  transition: transform 240ms cubic-bezier(0.3, 1.25, 0.45, 1), width 140ms ease;
+  transition: transform 260ms cubic-bezier(0.3, 1.25, 0.45, 1), width 140ms ease;
 }
 
 html.nite .dw-switch[aria-checked="true"]::after {
@@ -766,6 +923,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
   border-radius: 999px;
   background: var(--dw-seg-bg);
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .dw-seg button {
@@ -776,13 +934,17 @@ html.nite .dw-switch[aria-checked="true"]::after {
   font-size: 11px;
   font-weight: 600;
   color: var(--dw-gray);
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+
+.dw-seg button:active {
+  transform: scale(0.95);
 }
 
 .dw-seg button.is-active {
   background: var(--dw-seg-on);
   color: var(--dw-ink);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
 
 /* Live Dictation Floating DotScope HUD */
@@ -791,10 +953,10 @@ html.nite .dw-switch[aria-checked="true"]::after {
   border-radius: 14px;
   background: var(--dw-box);
   border: 1px solid var(--dw-sep);
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .dw-hud-pill {
@@ -802,19 +964,26 @@ html.nite .dw-switch[aria-checked="true"]::after {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px;
+  padding: 7px 14px;
   border-radius: 999px;
   background: var(--dw-hud);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
-  font-size: 11.5px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-top-color: rgba(255, 255, 255, 0.34);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+  font-size: 11px;
   font-weight: 600;
+  animation: dw-float 3.4s ease-in-out infinite;
+}
+
+@keyframes dw-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
 }
 
 .dw-hud-kbd {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   padding: 2px 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
@@ -827,11 +996,12 @@ html.nite .dw-switch[aria-checked="true"]::after {
 }
 
 .dw-transcript-preview {
-  padding: 11px 13px;
+  padding: 10px 13px;
+  min-height: 54px;
   border-radius: 10px;
   background: var(--dw-bg);
   border: 1px solid var(--dw-sep);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--dw-ink);
 }
@@ -843,7 +1013,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
   background: var(--dw-ink);
   vertical-align: -2px;
   margin-left: 2px;
-  animation: dw-blink 1s step-end infinite;
+  animation: dw-blink 0.9s step-end infinite;
 }
 
 @keyframes dw-blink {
@@ -853,44 +1023,45 @@ html.nite .dw-switch[aria-checked="true"]::after {
 /* Terminal / Sandbox Self-Test Inside App */
 .dw-term {
   border-radius: 12px;
-  background: #0d0d0e;
+  background: #0b0b0c;
   color: #ececee;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 11px 13px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: 11px;
+  line-height: 1.62;
+  min-height: 108px;
 }
 
-.dw-term-dim {
-  color: #8e8e93;
+.dw-term-line {
+  animation: dw-term-appear 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-.dw-term-ok {
-  color: #ffffff;
-  font-weight: 600;
+@keyframes dw-term-appear {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
-.dw-term-deny {
-  color: #d4d4d8;
-}
+.dw-term-dim { color: #8e8e93; }
+.dw-term-ok { color: #ffffff; font-weight: 600; }
+.dw-term-deny { color: #d4d4d8; }
 
-/* Confirmation Sheet Inside Permissions View */
+/* Animated Drop-Down Confirmation Sheet (Slide 6) */
 .dw-sheet {
-  padding: 13px 15px;
-  border-radius: 16px;
+  padding: 12px 14px;
+  border-radius: 15px;
   background: var(--dw-sheet);
   border: 1px solid var(--dw-sep);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.18);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  animation: dw-sheet-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: dw-sheet-drop 480ms cubic-bezier(0.22, 1.2, 0.36, 1) backwards;
 }
 
-@keyframes dw-sheet-in {
-  from { opacity: 0; transform: translateY(-10px) scale(0.98); }
+@keyframes dw-sheet-drop {
+  from { opacity: 0; transform: translateY(-22px) scale(0.95); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
@@ -901,7 +1072,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
   flex-shrink: 0;
 }
 
-/* Right-side Frosted Glass Tour Rail (.dots + .tour-play) */
+/* Right-side Frosted Glass Tour Rail (.dots + scrubbed track + .tour-play) */
 .dt-tour-rail {
   display: flex;
   flex-direction: column;
@@ -911,17 +1082,19 @@ html.nite .dw-switch[aria-checked="true"]::after {
 }
 
 .dt-dots {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
   padding: 12px 9px;
   border-radius: 20px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-top-color: rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top-color: rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
 }
 
 .dt-dot {
@@ -930,17 +1103,19 @@ html.nite .dw-switch[aria-checked="true"]::after {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.36);
-  transition: height 260ms cubic-bezier(0.3, 1.25, 0.45, 1), background-color 180ms ease;
+  background: rgba(255, 255, 255, 0.34);
+  transition: height 320ms cubic-bezier(0.3, 1.25, 0.45, 1), background-color 200ms ease, transform 180ms ease;
 }
 
 .dt-dot:hover {
-  background: rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.72);
+  transform: scale(1.2);
 }
 
 .dt-dot.is-active {
-  height: 22px;
+  height: 24px;
   background: #ffffff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
 }
 
 .dt-tour-play {
@@ -948,30 +1123,34 @@ html.nite .dw-switch[aria-checked="true"]::after {
   height: 34px;
   padding: 0;
   border-radius: 50%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-top-color: rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top-color: rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
-  transition: transform 160ms ease, background-color 160ms ease;
+  transition: transform 180ms cubic-bezier(0.3, 1.25, 0.45, 1), background-color 160ms ease;
 }
 
 .dt-tour-play:hover {
-  transform: scale(1.06);
-  background: rgba(255, 255, 255, 0.16);
+  transform: scale(1.08);
+  background: rgba(255, 255, 255, 0.18);
 }
 
-/* Hero CTA Row (.dt-get) */
+.dt-tour-play:active {
+  transform: scale(0.94);
+}
+
+/* Hero CTA Row (.dt-get) + Scroll Hint */
 .dt-get {
-  margin-top: 26px;
+  margin-top: 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
 }
 
 .dt-cta-row {
@@ -983,16 +1162,16 @@ html.nite .dw-switch[aria-checked="true"]::after {
 }
 
 .dt-btn {
-  min-height: 44px;
+  min-height: 42px;
   padding: 0 20px;
   border-radius: 999px;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease, border-color 160ms ease;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease, border-color 160ms ease, box-shadow 200ms ease;
 }
 
 .dt-btn:hover {
@@ -1000,23 +1179,26 @@ html.nite .dw-switch[aria-checked="true"]::after {
 }
 
 .dt-btn:active {
-  transform: translateY(0) scale(0.98);
+  transform: translateY(0) scale(0.97);
 }
 
 .dt-primary {
   background: #ffffff;
   color: #111111;
   border: 1px solid #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 .dt-primary:hover {
   background: #f2f2f5;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
 }
 
 .dt-secondary {
   background: rgba(255, 255, 255, 0.09);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(10px);
 }
 
 .dt-secondary:hover {
@@ -1025,7 +1207,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
 }
 
 .dt-caption {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--dt-ink-muted);
   display: flex;
   flex-wrap: wrap;
@@ -1035,13 +1217,46 @@ html.nite .dw-switch[aria-checked="true"]::after {
 }
 
 .dt-caption a {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.74);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .dt-caption a:hover {
   color: #ffffff;
+}
+
+.dt-scroll-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.45);
+  transition: opacity 320ms ease, transform 320ms ease;
+}
+
+.dt-scroll-cue svg {
+  animation: dt-cue-bob 1.8s ease-in-out infinite;
+}
+
+@keyframes dt-cue-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+
+.dt-scroll-cue.is-hidden {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+
+/* Smooth Gradient Bridge into Editorial Body */
+.dt-about-wrap {
+  position: relative;
+  background: linear-gradient(180deg, transparent 0%, var(--dt-page) 90px, var(--dt-page) 100%);
+  padding-top: 40px;
 }
 
 /* ─── EDITORIAL MARKETING BODY (.dt-about) ─── */
@@ -1051,13 +1266,13 @@ html.nite .dw-switch[aria-checked="true"]::after {
   padding: 56px 24px 80px;
   display: flex;
   flex-direction: column;
-  gap: 88px;
+  gap: 96px;
 }
 
 .dt-rise {
   opacity: 0;
-  transform: translateY(16px);
-  transition: opacity 620ms cubic-bezier(0.16, 1, 0.3, 1), transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(22px);
+  transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1), transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dt-rise.dt-in {
@@ -1077,7 +1292,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
 
 .dt-intro h2 {
   margin: 0;
-  max-width: 820px;
+  max-width: 840px;
   font-family: var(--font-display);
   font-size: clamp(32px, 4.6vw, 56px);
   font-weight: 700;
@@ -1087,17 +1302,17 @@ html.nite .dw-switch[aria-checked="true"]::after {
 
 .dt-lead {
   margin: 22px 0 0;
-  max-width: 720px;
+  max-width: 730px;
   font-size: clamp(17px, 1.5vw, 20px);
-  line-height: 1.56;
+  line-height: 1.58;
   color: var(--dt-ink-lead);
 }
 
-/* 4-Step Horizontal Grid with Top Connector Hairline */
+/* 4-Step Horizontal Grid with Self-Drawing Hairline */
 .dt-steps {
   position: relative;
   list-style: none;
-  margin: 24px 0 0;
+  margin: 26px 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1111,7 +1326,14 @@ html.nite .dw-switch[aria-checked="true"]::after {
   left: 18px;
   right: 18px;
   height: 1px;
-  background: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.1));
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1) 120ms;
+}
+
+.dt-rise.dt-in .dt-steps::before {
+  transform: scaleX(1);
 }
 
 .dt-steps li {
@@ -1119,6 +1341,15 @@ html.nite .dw-switch[aria-checked="true"]::after {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 550ms cubic-bezier(0.16, 1, 0.3, 1), transform 550ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--i, 0) * 110ms + 120ms);
+}
+
+.dt-rise.dt-in .dt-steps li {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .dt-step-num {
@@ -1126,7 +1357,8 @@ html.nite .dw-switch[aria-checked="true"]::after {
   height: 36px;
   border-radius: 10px;
   background: var(--dt-page-elev);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1149,28 +1381,50 @@ html.nite .dw-switch[aria-checked="true"]::after {
   color: rgba(255, 255, 255, 0.62);
 }
 
-/* Zero-VM Sandbox Comparison Grid */
-.dt-sandbox-grid {
+/* Cursor-Tracked Specular Cards (.dt-spot) */
+.dt-sandbox-grid,
+.dt-downloads {
   margin-top: 22px;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 16px;
 }
 
-.dt-card {
-  padding: 22px;
+.dt-card,
+.dt-asks li {
+  position: relative;
+  overflow: hidden;
   border-radius: 16px;
   background: var(--dt-card);
   border: 1px solid var(--dt-border);
+  transition: background-color 200ms ease, border-color 200ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dt-spot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.085), transparent 62%);
+  opacity: 0;
+  transition: opacity 240ms ease;
+  pointer-events: none;
+}
+
+.dt-spot:hover::before {
+  opacity: 1;
+}
+
+.dt-card {
+  padding: 22px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .dt-card:hover {
   background: var(--dt-card-hover);
   border-color: var(--dt-border-strong);
+  transform: translateY(-3px);
 }
 
 .dt-card-head {
@@ -1185,7 +1439,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
   height: 34px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1219,11 +1473,11 @@ html.nite .dw-switch[aria-checked="true"]::after {
   margin-top: auto;
   padding: 9px 11px;
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.34);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   font-family: var(--font-mono);
   font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.86);
+  color: rgba(255, 255, 255, 0.88);
   overflow-x: auto;
 }
 
@@ -1239,19 +1493,15 @@ html.nite .dw-switch[aria-checked="true"]::after {
 
 .dt-asks li {
   padding: 20px;
-  border-radius: 16px;
-  background: var(--dt-card);
-  border: 1px solid var(--dt-border);
   display: flex;
   flex-direction: column;
   gap: 14px;
-  transition: background-color 180ms ease, border-color 180ms ease, transform 200ms ease;
 }
 
 .dt-asks li:hover {
   background: var(--dt-card-hover);
   border-color: var(--dt-border-strong);
-  transform: translateY(-2px);
+  transform: translateY(-3px);
 }
 
 .dt-asks p {
@@ -1264,15 +1514,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
 .dt-asks span {
   margin-top: auto;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.45);
-}
-
-/* Downloads Grid */
-.dt-downloads {
-  margin-top: 22px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  color: rgba(255, 255, 255, 0.46);
 }
 
 .dt-dl-links {
@@ -1283,14 +1525,16 @@ html.nite .dw-switch[aria-checked="true"]::after {
 }
 
 .dt-dl-chip {
-  padding: 7px 12px;
+  position: relative;
+  z-index: 1;
+  padding: 7px 13px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.09);
   border: 1px solid rgba(255, 255, 255, 0.16);
   font-size: 12.5px;
   font-weight: 600;
   color: #ffffff;
-  transition: background-color 150ms ease, transform 150ms ease;
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
 }
 
 .dt-dl-chip:hover {
@@ -1342,7 +1586,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
   font-size: 20px;
   font-weight: 400;
   color: rgba(255, 255, 255, 0.56);
-  transition: transform 200ms ease;
+  transition: transform 240ms cubic-bezier(0.3, 1.25, 0.45, 1);
 }
 
 .dt-faq details[open] summary::after {
@@ -1354,6 +1598,12 @@ html.nite .dw-switch[aria-checked="true"]::after {
   font-size: 15px;
   line-height: 1.58;
   color: var(--dt-ink-lead);
+  animation: dw-fade-in 260ms ease;
+}
+
+@keyframes dw-fade-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .dt-faq-body code {
@@ -1369,7 +1619,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
 .dt-end {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 28px 24px 96px;
+  padding: 28px 24px 104px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1388,38 +1638,49 @@ html.nite .dw-switch[aria-checked="true"]::after {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 54px;
+  height: 58px;
 }
 
 .dt-wbars span {
   width: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.46);
   animation: dt-bar 2.1s ease-in-out infinite;
 }
 
 .dt-wbars span:nth-child(1) { height: 14px; animation-delay: 0.0s; }
-.dt-wbars span:nth-child(2) { height: 28px; animation-delay: 0.15s; }
-.dt-wbars span:nth-child(3) { height: 42px; animation-delay: 0.3s; }
-.dt-wbars span:nth-child(4) { height: 22px; animation-delay: 0.45s; }
-.dt-wbars span:nth-child(5) { height: 34px; animation-delay: 0.6s; }
-.dt-wbars span:nth-child(6) { height: 16px; animation-delay: 0.75s; }
+.dt-wbars span:nth-child(2) { height: 30px; animation-delay: 0.14s; }
+.dt-wbars span:nth-child(3) { height: 46px; animation-delay: 0.28s; }
+.dt-wbars span:nth-child(4) { height: 24px; animation-delay: 0.42s; }
+.dt-wbars span:nth-child(5) { height: 38px; animation-delay: 0.56s; }
+.dt-wbars span:nth-child(6) { height: 20px; animation-delay: 0.70s; }
+.dt-wbars span:nth-child(7) { height: 12px; animation-delay: 0.84s; }
 
 @keyframes dt-bar {
-  0%, 100% { transform: scaleY(0.55); opacity: 0.35; }
-  50% { transform: scaleY(1.15); opacity: 0.9; }
+  0%, 100% { transform: scaleY(0.5); opacity: 0.34; }
+  50% { transform: scaleY(1.18); opacity: 0.94; }
 }
 
 .dt-bigmark {
-  width: 78px;
-  height: 78px;
-  border-radius: 20px;
-  background: linear-gradient(180deg, #2d2d30 0%, #161618 100%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 22px 46px rgba(0, 0, 0, 0.55);
+  position: relative;
+  width: 82px;
+  height: 82px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #323236 0%, #151517 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.58), 0 1px 0 rgba(255, 255, 255, 0.22) inset;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.dt-bigmark svg {
+  animation: dt-orbit-spin 22s linear infinite;
+}
+
+@keyframes dt-orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .dt-end h2 {
@@ -1431,13 +1692,29 @@ html.nite .dw-switch[aria-checked="true"]::after {
 }
 
 .dt-footer-meta {
-  margin-top: 12px;
+  margin-top: 8px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.45);
 }
 
 /* ─── RESPONSIVE ─── */
 @media (max-width: 960px) {
+  .dt-story {
+    height: auto;
+  }
+
+  .dt-stage-sticky {
+    position: relative;
+    top: 0;
+    height: auto;
+    min-height: 0;
+    padding: 24px 20px 44px;
+  }
+
+  .dt-scroll-cue {
+    display: none;
+  }
+
   .dt-stage-wrap {
     flex-direction: column;
     gap: 16px;
@@ -1454,7 +1731,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
 
   .dt-dot.is-active {
     height: 6px;
-    width: 22px;
+    width: 24px;
   }
 
   .dt-steps {
@@ -1490,7 +1767,7 @@ html.nite .dw-switch[aria-checked="true"]::after {
   .dsim {
     grid-template-columns: 1fr;
     height: auto;
-    min-height: 440px;
+    min-height: 410px;
   }
 
   .dw-sidebar {

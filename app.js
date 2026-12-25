@@ -12,10 +12,7 @@
         ru: "Linux x86_64 · .AppImage / .deb · ~10–13 МБ · без VM",
       },
       sandboxBadge: "Landlock LSM",
-      sandboxTitle: {
-        en: "Linux Landlock LSM Active",
-        ru: "Linux Landlock LSM активен",
-      },
+      sandboxTitle: { en: "Linux Landlock LSM Active", ru: "Linux Landlock LSM активен" },
       sandboxSub: {
         en: "Blocks ~/.ssh, Telegram tdata & outside writes at kernel level (EACCES)",
         ru: "Блокирует ~/.ssh, Telegram tdata и запись вне workspace в ядре (EACCES)",
@@ -32,10 +29,7 @@
         ru: "Windows 10/11 · .msi установщик / winget · 9.7 МБ · без VM",
       },
       sandboxBadge: "Win32 Job Object",
-      sandboxTitle: {
-        en: "Win32 Job Object + UI Isolation",
-        ru: "Win32 Job Object + UI-изоляция",
-      },
+      sandboxTitle: { en: "Win32 Job Object + UI Isolation", ru: "Win32 Job Object + UI-изоляция" },
       sandboxSub: {
         en: "Memory/process caps, blocks clipboard/desktop, atomic child tree kill",
         ru: "Лимиты памяти/процессов, запрет буфера/рабочего стола, kill дерева процессов",
@@ -52,10 +46,7 @@
         ru: "Apple Silicon · macOS 13+ · .dmg · 11.2 МБ · без VM",
       },
       sandboxBadge: "Seatbelt",
-      sandboxTitle: {
-        en: "macOS Seatbelt (sandbox-exec) Active",
-        ru: "macOS Seatbelt (sandbox-exec) активен",
-      },
+      sandboxTitle: { en: "macOS Seatbelt (sandbox-exec) Active", ru: "macOS Seatbelt (sandbox-exec) активен" },
       sandboxSub: {
         en: "Default-deny XNU kernel profile blocks ~/.ssh & Telegram tdata (EPERM)",
         ru: "Default-deny профиль ядра XNU блокирует ~/.ssh и Telegram tdata (EPERM)",
@@ -63,6 +54,15 @@
       sandboxSummary: "XNU Seatbelt default-deny enforced · EPERM outside workspace · 14 ms",
     },
   };
+
+  const SLIDE_GLOWS = [
+    ["50%", "34%"],
+    ["62%", "30%"],
+    ["38%", "32%"],
+    ["52%", "42%"],
+    ["66%", "38%"],
+    ["44%", "28%"],
+  ];
 
   const SLIDES = {
     en: [
@@ -119,6 +119,19 @@
     ],
   };
 
+  const DICTATION_SAMPLES = {
+    en: [
+      "Ship the Rust v1.2.0 release across Linux, Windows, and macOS with native kernel sandboxing.",
+      "Summarize today's open pull requests and drop the action items into Telegram.",
+      "Run the Landlock self-test and confirm ~/.ssh and tdata return EACCES.",
+    ],
+    ru: [
+      "Собери релиз Dictator v1.2.0 под Linux, Windows и macOS с нативной песочницей ядра.",
+      "Сделай краткую сводку по открытым задачам и отправь её мне в Telegram.",
+      "Прогони тест Landlock и убедись, что чтение ~/.ssh и tdata отбивается ядром.",
+    ],
+  };
+
   const I18N = {
     ru: {
       nav_home: "Dictator",
@@ -129,6 +142,7 @@
       cta_releases: "Все релизы (v1.2.0)",
       cta_source: "Исходный код",
       cta_github: "Открыть на GitHub",
+      scroll_cue: "Прокрутите вниз для обзора",
       sim_search: "Поиск",
       sim_home: "Главная",
       sim_dictation: "Диктовка",
@@ -197,7 +211,6 @@
     },
   };
 
-  // Capture initial English texts for lossless EN <-> RU toggling
   const EN_TEXTS = {};
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     EN_TEXTS[el.dataset.i18n] = el.textContent;
@@ -208,6 +221,7 @@
   let currentSlide = 0;
   let tourTimer = null;
   let daemonRunning = true;
+  let selfTestTimers = [];
 
   function detectOs() {
     const ua = (navigator.userAgent || "").toLowerCase();
@@ -216,7 +230,11 @@
     return "linux";
   }
 
-  // ─── PLATFORM SWITCHER ───
+  // ─── DOM REFS ───
+  const storyEl = document.getElementById("story");
+  const scrollProgress = document.getElementById("scrollProgress");
+  const scrollCue = document.getElementById("scrollCue");
+  const laptopFrame = document.getElementById("laptopFrame");
   const osSwitcher = document.getElementById("osSwitcher");
   const heroDownloadBtn = document.getElementById("heroDownloadBtn");
   const heroDownloadLabel = document.getElementById("heroDownloadLabel");
@@ -227,8 +245,16 @@
   const simSandboxBadge = document.getElementById("simSandboxBadge");
   const simSandboxTitle = document.getElementById("simSandboxTitle");
   const simSandboxSub = document.getElementById("simSandboxSub");
-  const sandboxTermSummary = document.getElementById("sandboxTermSummary");
+  const heroCopy = document.getElementById("heroCopy");
+  const heroTitle = document.getElementById("heroTitle");
+  const heroSub = document.getElementById("heroSub");
+  const dots = Array.from(document.querySelectorAll(".dt-dot"));
+  const navItems = Array.from(document.querySelectorAll(".dw-nav-item"));
+  const views = Array.from(document.querySelectorAll(".dw-view"));
+  const sandboxTerm = document.getElementById("sandboxTerm");
+  const runSelfTestBtn = document.getElementById("runSelfTestBtn");
 
+  // ─── PLATFORM SWITCHER ───
   function applyOs(osKey) {
     currentOs = PLATFORMS[osKey] ? osKey : "linux";
     const info = PLATFORMS[currentOs];
@@ -249,35 +275,119 @@
     simSandboxBadge.textContent = info.sandboxBadge;
     simSandboxTitle.textContent = info.sandboxTitle[currentLang];
     simSandboxSub.textContent = info.sandboxSub[currentLang];
-    sandboxTermSummary.textContent = info.sandboxSummary;
+
+    if (currentSlide === 3) {
+      playSandboxSelfTest(false);
+    } else {
+      renderStaticSandboxTerm();
+    }
   }
 
   osSwitcher.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("click", () => applyOs(btn.dataset.os));
   });
 
-  // ─── 6-SLIDE INTERACTIVE TOUR ───
-  const heroCopy = document.getElementById("heroCopy");
-  const heroTitle = document.getElementById("heroTitle");
-  const heroSub = document.getElementById("heroSub");
-  const dots = Array.from(document.querySelectorAll(".dt-dot"));
-  const navItems = Array.from(document.querySelectorAll(".dw-nav-item"));
-  const views = Array.from(document.querySelectorAll(".dw-view"));
+  // ─── LIVE SANDBOX SELF-TEST TERMINAL CHOREOGRAPHY ───
+  function clearSelfTestTimers() {
+    selfTestTimers.forEach((id) => clearTimeout(id));
+    selfTestTimers = [];
+  }
+
+  function getSandboxLines() {
+    const info = PLATFORMS[currentOs];
+    const errCode = currentOs === "macos" ? "EPERM" : "EACCES";
+    return [
+      '<span class="dw-term-dim">$</span> dictator sandbox self-test --live',
+      '<span class="dw-term-ok">[OK]</span> workspace/.selftest.tmp <span class="dw-term-dim">read &amp; write succeeded</span>',
+      `<span class="dw-term-ok">[BLOCKED]</span> TelegramDesktop/tdata/key_datas <span class="dw-term-deny">-&gt; ${errCode} (OS kernel)</span>`,
+      `<span class="dw-term-ok">[BLOCKED]</span> ~/.ssh/id_ed25519 <span class="dw-term-deny">-&gt; ${errCode} (OS kernel)</span>`,
+      `<span class="dw-term-ok">[PASS]</span> ${info.sandboxSummary}`,
+    ];
+  }
+
+  function renderStaticSandboxTerm() {
+    clearSelfTestTimers();
+    sandboxTerm.innerHTML = getSandboxLines()
+      .map((line) => `<div class="dw-term-line">${line}</div>`)
+      .join("");
+  }
+
+  function playSandboxSelfTest(disableBtn = true) {
+    clearSelfTestTimers();
+    const lines = getSandboxLines();
+    if (disableBtn) runSelfTestBtn.disabled = true;
+    sandboxTerm.innerHTML = "";
+    lines.forEach((line, idx) => {
+      const id = setTimeout(() => {
+        const div = document.createElement("div");
+        div.className = "dw-term-line";
+        div.innerHTML = line;
+        sandboxTerm.appendChild(div);
+        if (idx === lines.length - 1 && disableBtn) {
+          runSelfTestBtn.disabled = false;
+        }
+      }, idx * 210);
+      selfTestTimers.push(id);
+    });
+  }
+
+  runSelfTestBtn.addEventListener("click", () => playSandboxSelfTest(true));
+
+  // ─── STICKY SCROLL-STORY ENGINE (matches macos.telegram.org/dictator/) ───
+  function isStickyTourActive() {
+    return window.innerWidth > 960 && storyEl.offsetHeight > window.innerHeight * 1.5;
+  }
+
+  function scrollToSlide(idx) {
+    const clamped = ((idx % 6) + 6) % 6;
+    if (isStickyTourActive()) {
+      const storyTop = storyEl.offsetTop;
+      const scrollable = Math.max(1, storyEl.offsetHeight - window.innerHeight);
+      const targetY = storyTop + (clamped / 5.4) * scrollable;
+      window.scrollTo({ top: targetY, behavior: "smooth" });
+    } else {
+      setSlide(clamped, true);
+    }
+  }
 
   function setSlide(idx, animateCopy = true) {
-    currentSlide = ((idx % 6) + 6) % 6;
+    const next = ((idx % 6) + 6) % 6;
+    const changed = next !== currentSlide;
+    currentSlide = next;
+
     dots.forEach((d, i) => d.classList.toggle("is-active", i === currentSlide));
     navItems.forEach((n) => n.classList.toggle("is-active", Number(n.dataset.slide) === currentSlide));
     views.forEach((v) => v.classList.toggle("is-active", Number(v.dataset.view) === currentSlide));
 
+    // Shift ambient architectural glow subtly per slide
+    const [gx, gy] = SLIDE_GLOWS[currentSlide];
+    document.documentElement.style.setProperty("--slide-glow-x", gx);
+    document.documentElement.style.setProperty("--slide-glow-y", gy);
+
+    // Trigger per-slide live choreography on entry
+    if (changed) {
+      laptopFrame.classList.add("is-pulse");
+      setTimeout(() => laptopFrame.classList.remove("is-pulse"), 180);
+      if (currentSlide === 3) {
+        playSandboxSelfTest(false);
+      }
+      if (currentSlide === 5) {
+        // Re-trigger drop-down confirmation sheet spring animation
+        const sheet = document.getElementById("approvalSheet");
+        sheet.style.animation = "none";
+        void sheet.offsetWidth;
+        sheet.style.animation = "";
+      }
+    }
+
     const slideData = SLIDES[currentLang][currentSlide];
-    if (animateCopy) {
+    if (animateCopy && changed) {
       heroCopy.classList.add("is-swapping");
       setTimeout(() => {
         heroTitle.textContent = slideData.title;
         heroSub.textContent = slideData.sub;
         heroCopy.classList.remove("is-swapping");
-      }, 110);
+      }, 120);
     } else {
       heroTitle.textContent = slideData.title;
       heroSub.textContent = slideData.sub;
@@ -287,17 +397,78 @@
   dots.forEach((dot) => {
     dot.addEventListener("click", () => {
       stopTour();
-      setSlide(Number(dot.dataset.slide));
+      scrollToSlide(Number(dot.dataset.slide));
     });
   });
 
   navItems.forEach((item) => {
     item.addEventListener("click", () => {
       stopTour();
-      setSlide(Number(item.dataset.slide));
+      scrollToSlide(Number(item.dataset.slide));
     });
   });
 
+  // Scroll listener (rAF-throttled) driving sticky tour + top progress bar + scroll cue
+  let scrollTicking = false;
+  function onScrollFrame() {
+    scrollTicking = false;
+    const scrollY = window.scrollY;
+    const maxDocScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const docRatio = Math.min(1, Math.max(0, scrollY / maxDocScroll));
+    scrollProgress.style.transform = `scaleX(${docRatio.toFixed(4)})`;
+
+    if (scrollCue) {
+      scrollCue.classList.toggle("is-hidden", scrollY > 90);
+    }
+
+    if (isStickyTourActive()) {
+      const rect = storyEl.getBoundingClientRect();
+      const total = Math.max(1, storyEl.offsetHeight - window.innerHeight);
+      const progress = Math.min(1, Math.max(0, -rect.top / total));
+      document.documentElement.style.setProperty("--tour-p", progress.toFixed(4));
+      const targetSlide = Math.min(5, Math.floor(progress * 6));
+      if (targetSlide !== currentSlide) {
+        setSlide(targetSlide, true);
+      }
+    }
+    revealAboveOrInView();
+  }
+
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!scrollTicking) {
+        scrollTicking = true;
+        requestAnimationFrame(onScrollFrame);
+      }
+    },
+    { passive: true }
+  );
+
+  // Subtle hardware 3D tilt on laptop bezel (desktop pointer only)
+  const stageWrap = document.querySelector(".dt-stage-wrap");
+  if (stageWrap && window.matchMedia("(pointer: fine)").matches) {
+    stageWrap.addEventListener("pointermove", (e) => {
+      const rect = stageWrap.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      laptopFrame.style.transform = `rotateY(${(nx * 1.4).toFixed(2)}deg) rotateX(${(-ny * 1.1).toFixed(2)}deg)`;
+    });
+    stageWrap.addEventListener("pointerleave", () => {
+      laptopFrame.style.transform = "";
+    });
+  }
+
+  // Cursor-tracked specular spotlight on lower cards (.dt-spot)
+  document.querySelectorAll(".dt-spot").forEach((card) => {
+    card.addEventListener("pointermove", (e) => {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+      card.style.setProperty("--my", `${e.clientY - rect.top}px`);
+    });
+  });
+
+  // ─── PLAY / PAUSE FEATURE TOUR ───
   const tourPlayBtn = document.getElementById("tourPlayBtn");
   const tourPlayIcon = document.getElementById("tourPlayIcon");
 
@@ -316,10 +487,34 @@
     } else {
       tourPlayIcon.innerHTML = '<rect x="2.5" y="2" width="2.6" height="8" rx="0.8"/><rect x="6.9" y="2" width="2.6" height="8" rx="0.8"/>';
       tourPlayBtn.setAttribute("aria-label", "Pause feature tour");
-      setSlide(currentSlide + 1);
-      tourTimer = setInterval(() => setSlide(currentSlide + 1), 3600);
+      scrollToSlide((currentSlide + 1) % 6);
+      tourTimer = setInterval(() => scrollToSlide((currentSlide + 1) % 6), 3400);
     }
   });
+
+  // ─── LIVE TYPEWRITER DICTATION (SLIDE 2) ───
+  const dictationTyped = document.getElementById("dictationTyped");
+  let phraseIdx = 0;
+  let charIdx = 0;
+  let pauseTicks = 0;
+
+  setInterval(() => {
+    const phrases = DICTATION_SAMPLES[currentLang];
+    const phrase = phrases[phraseIdx % phrases.length];
+    if (pauseTicks > 0) {
+      pauseTicks -= 1;
+      if (pauseTicks === 0) {
+        phraseIdx = (phraseIdx + 1) % phrases.length;
+        charIdx = 0;
+      }
+      return;
+    }
+    charIdx += 1;
+    dictationTyped.textContent = phrase.slice(0, charIdx);
+    if (charIdx >= phrase.length) {
+      pauseTicks = 48;
+    }
+  }, 44);
 
   // ─── SIMULATED APP INTERACTIVITY ───
   document.querySelectorAll(".dw-switch").forEach((sw) => {
@@ -346,26 +541,6 @@
   }
   simHeroToggle.addEventListener("click", toggleDaemon);
   simPowerBtn.addEventListener("click", toggleDaemon);
-
-  // Interactive Sandbox Self-Test
-  const runSelfTestBtn = document.getElementById("runSelfTestBtn");
-  const sandboxTerm = document.getElementById("sandboxTerm");
-  runSelfTestBtn.addEventListener("click", () => {
-    const info = PLATFORMS[currentOs];
-    const errCode = currentOs === "macos" ? "EPERM" : "EACCES";
-    runSelfTestBtn.disabled = true;
-    sandboxTerm.innerHTML = '<div><span class="dw-term-dim">$</span> dictator sandbox self-test --live</div><div class="dw-term-dim">Spawning isolated child process…</div>';
-    setTimeout(() => {
-      sandboxTerm.innerHTML = `
-        <div><span class="dw-term-dim">$</span> dictator sandbox self-test --live</div>
-        <div><span class="dw-term-ok">[OK]</span> workspace/.selftest.tmp <span class="dw-term-dim">write &amp; read succeeded</span></div>
-        <div><span class="dw-term-ok">[BLOCKED]</span> TelegramDesktop/tdata/key_datas <span class="dw-term-deny">-&gt; ${errCode} (OS kernel)</span></div>
-        <div><span class="dw-term-ok">[BLOCKED]</span> ~/.ssh/id_ed25519 <span class="dw-term-deny">-&gt; ${errCode} (OS kernel)</span></div>
-        <div><span class="dw-term-ok">[PASS]</span> ${info.sandboxSummary}</div>
-      `;
-      runSelfTestBtn.disabled = false;
-    }, 360);
-  });
 
   // Plugin Filter Tabs
   const pluginFilterSeg = document.getElementById("pluginFilterSeg");
@@ -416,8 +591,7 @@
   });
 
   // ─── THEME TOGGLE (html.nite) ───
-  const themeToggle = document.getElementById("themeToggle");
-  themeToggle.addEventListener("click", () => {
+  document.getElementById("themeToggle").addEventListener("click", () => {
     document.documentElement.classList.toggle("nite");
   });
 
@@ -433,6 +607,8 @@
       const key = el.dataset.i18n;
       el.textContent = lang === "ru" && I18N.ru[key] ? I18N.ru[key] : EN_TEXTS[key];
     });
+    charIdx = 0;
+    pauseTicks = 0;
     applyOs(currentOs);
     setSlide(currentSlide, false);
   }
@@ -441,12 +617,12 @@
     applyLang(currentLang === "en" ? "ru" : "en");
   });
 
-  // ─── 3D NEURAL PARTICLE ORB (CANVAS) ───
+  // ─── 3D NEURAL PARTICLE ORB WITH SYNAPTIC LINKS ───
   const orbCanvas = document.getElementById("orbCanvas");
   if (orbCanvas && orbCanvas.getContext) {
     const ctx = orbCanvas.getContext("2d");
     const points = [];
-    const N = 64;
+    const N = 58;
     const golden = Math.PI * (3 - Math.sqrt(5));
     for (let i = 0; i < N; i++) {
       const y = 1 - (i / (N - 1)) * 2;
@@ -455,7 +631,7 @@
       points.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r });
     }
     let rotY = 0;
-    let rotX = 0.25;
+    let rotX = 0.28;
     let velY = 0.012;
     let dragging = false;
     let lastX = 0;
@@ -489,19 +665,52 @@
       const cosX = Math.cos(rotX);
       const sinX = Math.sin(rotX);
 
-      for (let i = 0; i < points.length; i++) {
+      const projected = new Array(N);
+      for (let i = 0; i < N; i++) {
         const p = points[i];
         const x1 = p.x * cosY - p.z * sinY;
         const z1 = p.x * sinY + p.z * cosY;
         const y2 = p.y * cosX - z1 * sinX;
         const z2 = p.y * sinX + z1 * cosX;
         const depth = (z2 + 1.4) / 2.4;
-        const px = w * 0.5 + x1 * (w * 0.38);
-        const py = h * 0.5 + y2 * (h * 0.38);
-        const radius = 1.1 + depth * 1.9;
-        ctx.fillStyle = `rgba(${baseRgb}, ${(0.18 + depth * 0.8).toFixed(2)})`;
+        projected[i] = {
+          px: w * 0.5 + x1 * (w * 0.39),
+          py: h * 0.5 + y2 * (h * 0.39),
+          depth,
+          x: x1,
+          y: y2,
+          z: z2,
+        };
+      }
+
+      // Draw crisp synaptic edges between nearby 3D vertices
+      ctx.lineWidth = 0.85;
+      for (let i = 0; i < N; i++) {
+        const a = projected[i];
+        if (a.depth < 0.38) continue;
+        for (let j = i + 1; j < N; j++) {
+          const b = projected[j];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const dz = a.z - b.z;
+          const dist2 = dx * dx + dy * dy + dz * dz;
+          if (dist2 < 0.28) {
+            const alpha = (1 - dist2 / 0.28) * 0.24 * Math.min(a.depth, b.depth);
+            ctx.strokeStyle = `rgba(${baseRgb}, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.px, a.py);
+            ctx.lineTo(b.px, b.py);
+            ctx.stroke();
+          }
+        }
+      }
+
+      for (let i = 0; i < N; i++) {
+        const p = projected[i];
+        const radius = 1.15 + p.depth * 2.0;
+        ctx.fillStyle = `rgba(${baseRgb}, ${(0.2 + p.depth * 0.8).toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.arc(p.px, p.py, radius, 0, Math.PI * 2);
         ctx.fill();
       }
       requestAnimationFrame(drawOrb);
@@ -509,7 +718,7 @@
     requestAnimationFrame(drawOrb);
   }
 
-  // ─── LIVE 60FPS DOTSCOPE WAVEFORM (CANVAS) ───
+  // ─── LIVE 60FPS DOTSCOPE WAVEFORM ───
   const waveCanvas = document.getElementById("waveCanvas");
   if (waveCanvas && waveCanvas.getContext) {
     const wctx = waveCanvas.getContext("2d");
@@ -518,15 +727,15 @@
       const w = waveCanvas.width;
       const h = waveCanvas.height;
       wctx.clearRect(0, 0, w, h);
-      t += 0.08;
+      t += 0.085;
       const cols = 22;
       const rows = 5;
       const stepX = w / (cols + 1);
       const stepY = h / (rows + 1);
       for (let c = 0; c < cols; c++) {
         const norm = (c / (cols - 1)) * 2 - 1;
-        const env = Math.max(0.15, 1 - norm * norm * 0.9);
-        const level = (0.35 + 0.65 * Math.abs(Math.sin(t + c * 0.42) * Math.cos(t * 0.55 - c * 0.21))) * env;
+        const env = Math.max(0.18, 1 - norm * norm * 0.85);
+        const level = (0.35 + 0.65 * Math.abs(Math.sin(t + c * 0.44) * Math.cos(t * 0.58 - c * 0.22))) * env;
         const lit = Math.max(1, Math.round(level * rows));
         const mid = (rows - 1) / 2;
         for (let r = 0; r < rows; r++) {
@@ -545,14 +754,14 @@
 
   // ─── SCROLL REVEALS (IntersectionObserver + jump-to-anchor safeguard) ───
   const riseNodes = Array.from(document.querySelectorAll(".dt-rise"));
-  const revealAboveOrInView = () => {
-    const cutoff = window.innerHeight * 1.05;
+  function revealAboveOrInView() {
+    const cutoff = window.innerHeight * 1.04;
     riseNodes.forEach((el) => {
       if (!el.classList.contains("dt-in") && el.getBoundingClientRect().top <= cutoff) {
         el.classList.add("dt-in");
       }
     });
-  };
+  }
   const observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -562,14 +771,14 @@
         }
       });
     },
-    { threshold: 0.05 }
+    { threshold: 0.06 }
   );
   riseNodes.forEach((el) => observer.observe(el));
   window.addEventListener("hashchange", () => setTimeout(revealAboveOrInView, 60));
-  window.addEventListener("scroll", revealAboveOrInView, { passive: true });
-  revealAboveOrInView();
 
   // Initial state
   applyOs(currentOs);
   setSlide(0, false);
+  renderStaticSandboxTerm();
+  revealAboveOrInView();
 })();
