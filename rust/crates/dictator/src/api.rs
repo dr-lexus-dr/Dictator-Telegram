@@ -1,7 +1,10 @@
 use anyhow::{bail, Context, Result};
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{header::AUTHORIZATION, Request, StatusCode};
+use axum::http::{
+    header::{AUTHORIZATION, HOST},
+    Method, Request, StatusCode,
+};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -17,6 +20,12 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TransportKind {
+    Tcp,
+    UnixSocket,
+}
 
 #[derive(Clone)]
 struct ApiState {
@@ -255,7 +264,8 @@ async fn serve_unix_socket(
                     let hyper_service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
                         let svc = tower_service.clone();
                         async move {
-                            let req = req.map(Body::new);
+                            let mut req = req.map(Body::new);
+                            req.extensions_mut().insert(TransportKind::UnixSocket);
                             svc.oneshot(req).await
                         }
                     });
@@ -276,6 +286,12 @@ async fn require_auth(
     request: Request<Body>,
     next: Next,
 ) -> Response {
+    let transport = request
+        .extensions()
+        .get::<TransportKind>()
+        .copied()
+        .unwrap_or(TransportKind::Tcp);
+
     if let Some(expected) = &state.token {
         let provided = request
             .headers()
@@ -290,8 +306,52 @@ async fn require_auth(
             )
                 .into_response();
         }
+    } else if transport == TransportKind::Tcp {
+        // Guard unauthenticated loopback HTTP against browser DNS rebinding attacks.
+        if let Some(host_val) = request.headers().get(HOST) {
+            let valid = host_val.to_str().map(is_loopback_host).unwrap_or(false);
+            if !valid {
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({
+                        "ok": false,
+                        "error": "forbidden: non-loopback Host header rejected (DNS rebinding guard)"
+                    })),
+                )
+                    .into_response();
+            }
+        }
+        // Never allow mutating security policies (e.g. full_access=true) over
+        // unauthenticated TCP loopback — require either a Bearer token or the
+        // 0600 Unix domain socket.
+        if request.uri().path() == "/v1/security" && request.method() != Method::GET {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "ok": false,
+                    "error": "modifying /v1/security requires a Bearer token (DICTATOR_API_TOKEN) or the 0600 Unix IPC socket"
+                })),
+            )
+                .into_response();
+        }
     }
     next.run(request).await
+}
+
+fn is_loopback_host(raw: &str) -> bool {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let host = if let Some(rest) = trimmed.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((addr, suffix)) if suffix.is_empty() || suffix.starts_with(':') => addr,
+            _ => return false,
+        }
+    } else {
+        trimmed.split(':').next().unwrap_or("")
+    };
+    matches!(host, "localhost" | "127.0.0.1" | "::1")
 }
 
 fn constant_time_eq(a: &str, b: &str) -> bool {
@@ -821,6 +881,73 @@ mod tests {
         assert!(constant_time_eq("secret", "secret"));
         assert!(!constant_time_eq("secret", "secrex"));
         assert!(!constant_time_eq("secret", "short"));
+    }
+
+    #[test]
+    fn loopback_host_validation_blocks_dns_rebinding() {
+        assert!(is_loopback_host("127.0.0.1"));
+        assert!(is_loopback_host("127.0.0.1:8787"));
+        assert!(is_loopback_host("localhost"));
+        assert!(is_loopback_host("localhost:8787"));
+        assert!(is_loopback_host("[::1]"));
+        assert!(is_loopback_host("[::1]:8787"));
+        assert!(!is_loopback_host("evil.example.com:8787"));
+        assert!(!is_loopback_host("127.0.0.1.evil.com"));
+        assert!(!is_loopback_host(""));
+    }
+
+    #[tokio::test]
+    async fn unauthenticated_tcp_blocks_security_patch_and_foreign_host() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = dictator_core::Config::default();
+        cfg.tools.workspace_dir = Some(dir.path().join("ws"));
+        cfg.tools.web = false;
+        cfg.api_key = Some("test-key".into());
+        let runtime = Runtime::load_in(cfg, dir.path().join("data")).unwrap();
+        let agent = Arc::new(Agent::from_runtime(runtime.clone()).await.unwrap());
+        let sessions = SessionStore::load(runtime.data_dir.join("sessions.json")).unwrap();
+        let state = ApiState {
+            runtime,
+            agent,
+            token: None,
+            sessions: Arc::new(AsyncMutex::new(sessions)),
+            session_locks: Arc::new(AsyncMutex::new(HashMap::new())),
+        };
+        let app = build_router(state);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        // 1. Foreign Host header -> 403 Forbidden (DNS rebinding guard)
+        let mut s1 = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s1.write_all(
+            b"GET /v1/status HTTP/1.1\r\nHost: evil.attacker.test:8787\r\nConnection: close\r\n\r\n",
+        )
+        .await
+        .unwrap();
+        let mut r1 = String::new();
+        s1.read_to_string(&mut r1).await.unwrap();
+        assert!(r1.starts_with("HTTP/1.1 403"), "expected 403, got: {r1}");
+
+        // 2. Unauthenticated PATCH /v1/security over TCP -> 403 Forbidden
+        let body = r#"{"full_access":true}"#;
+        let req2 = format!(
+            "PATCH /v1/security HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            addr.port(),
+            body.len(),
+            body
+        );
+        let mut s2 = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s2.write_all(req2.as_bytes()).await.unwrap();
+        let mut r2 = String::new();
+        s2.read_to_string(&mut r2).await.unwrap();
+        assert!(r2.starts_with("HTTP/1.1 403"), "expected 403, got: {r2}");
+
+        server.abort();
     }
 
     #[cfg(unix)]
