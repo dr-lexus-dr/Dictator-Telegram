@@ -47,9 +47,24 @@ fn env_path(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static ATOMIC_SEQ: AtomicU64 = AtomicU64::new(0);
+
 /// Write a file via a temporary sibling + rename so a crash cannot leave a
 /// half-written JSON/TOML file behind.
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    write_atomic_inner(path, data, false)
+}
+
+/// Like [`write_atomic`], but creates the temporary file with `0600` permissions
+/// on Unix from creation time so secrets are never exposed under a permissive umask.
+pub fn write_atomic_private(path: &Path, data: &[u8]) -> Result<()> {
+    write_atomic_inner(path, data, true)
+}
+
+fn write_atomic_inner(path: &Path, data: &[u8], private: bool) -> Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)
@@ -60,8 +75,27 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "file".to_string());
-    let tmp = path.with_file_name(format!(".{}.tmp-{}", name, std::process::id()));
-    fs::write(&tmp, data).with_context(|| format!("failed to write {}", tmp.display()))?;
+    let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(".{}.tmp-{}-{}", name, std::process::id(), seq));
+
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+
+    {
+        let mut file = options
+            .open(&tmp)
+            .with_context(|| format!("failed to create {}", tmp.display()))?;
+        file.write_all(data)
+            .with_context(|| format!("failed to write {}", tmp.display()))?;
+        let _ = file.sync_all();
+    }
 
     #[cfg(windows)]
     if path.exists() {
@@ -94,5 +128,19 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"one");
         write_atomic(&path, b"two").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
+    }
+
+    #[test]
+    fn write_atomic_private_enforces_0600_on_unix() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.json");
+        write_atomic_private(&path, b"secret").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"secret");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
     }
 }

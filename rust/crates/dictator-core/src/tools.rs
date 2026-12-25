@@ -228,6 +228,9 @@ impl ToolRegistry {
                         if dest_lexical.starts_with(&source) {
                             bail!("cannot move `{source_raw}` into itself");
                         }
+                        // Validate ancestor symlinks BEFORE creating parent directories so
+                        // a symlinked intermediate path cannot create directories outside workspace.
+                        let _ = workspace.resolve_for_write(dest_raw)?;
                         let parent = dest_lexical
                             .parent()
                             .ok_or_else(|| anyhow!("`{dest_raw}` has no parent directory"))?;

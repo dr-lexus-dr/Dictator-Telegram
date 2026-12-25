@@ -308,9 +308,12 @@ fn show_overview(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPale
                         {
                             let cmd = state.console_input.trim().to_string();
                             state.console_input.clear();
-                            state
-                                .backend
-                                .run_console_command(state.runtime.workspace_dir.clone(), cmd);
+                            state.backend.run_console_command(
+                                state.runtime.workspace_dir.clone(),
+                                state.config.security.sandbox.clone(),
+                                state.config.tools.shell_timeout_secs,
+                                cmd,
+                            );
                         }
                     });
                     ui.add_space(6.0);
@@ -330,6 +333,8 @@ fn show_overview(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPale
                             if secondary_button(ui, palette, cmd, true).clicked() {
                                 state.backend.run_console_command(
                                     state.runtime.workspace_dir.clone(),
+                                    state.config.security.sandbox.clone(),
+                                    state.config.tools.shell_timeout_secs,
                                     cmd.to_string(),
                                 );
                             }

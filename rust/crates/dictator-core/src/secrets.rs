@@ -1,4 +1,4 @@
-use crate::paths::write_atomic;
+use crate::paths::write_atomic_private;
 use anyhow::{anyhow, bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -142,7 +142,7 @@ impl SecretVault {
 
     fn save(&self, file: &VaultFile) -> Result<()> {
         let data = serde_json::to_vec_pretty(file).context("failed to serialize vault")?;
-        write_atomic(&self.values_path, &data)?;
+        write_atomic_private(&self.values_path, &data)?;
         restrict_permissions(&self.values_path)?;
         Ok(())
     }

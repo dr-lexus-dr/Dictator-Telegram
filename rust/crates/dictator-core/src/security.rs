@@ -187,7 +187,7 @@ impl PolicyHandle {
         match self.mode().as_str() {
             "auto" => Decision::Allow,
             "readonly" => {
-                if is_read_only(tool) || is_workspace_write(tool) {
+                if is_read_only(tool) {
                     Decision::Allow
                 } else {
                     Decision::Deny
@@ -258,13 +258,6 @@ fn is_read_only(tool: &str) -> bool {
             | "web_fetch"
             | "web_search"
             | "time_now"
-    )
-}
-
-fn is_workspace_write(tool: &str) -> bool {
-    matches!(
-        tool,
-        "write_file" | "edit_file" | "delete_file" | "move_file" | "make_dir"
     )
 }
 
@@ -341,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn readonly_mode_denies_shell_and_allows_reads() {
+    fn readonly_mode_denies_shell_and_writes_and_allows_reads() {
         let cfg = SecurityConfig {
             approval_mode: "readonly".into(),
             ..SecurityConfig::default()
@@ -349,7 +342,8 @@ mod tests {
         let policy = PolicyHandle::load(&cfg, None).unwrap();
         assert_eq!(policy.decision("shell", &json!({})), Decision::Deny);
         assert_eq!(policy.decision("read_file", &json!({})), Decision::Allow);
-        assert_eq!(policy.decision("write_file", &json!({})), Decision::Allow);
+        assert_eq!(policy.decision("write_file", &json!({})), Decision::Deny);
+        assert_eq!(policy.decision("delete_file", &json!({})), Decision::Deny);
         assert_eq!(policy.decision("memory_add", &json!({})), Decision::Deny);
     }
 }

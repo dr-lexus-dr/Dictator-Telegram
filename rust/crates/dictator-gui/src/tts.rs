@@ -280,20 +280,20 @@ fn speak_with_os_tts(
 
     #[cfg(target_os = "linux")]
     let spawned = Command::new("spd-say")
-        .args(["-w", text])
+        .args(["-w", "--", text])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .or_else(|_| {
             Command::new("espeak-ng")
-                .arg(text)
+                .args(["--", text])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
         })
         .or_else(|_| {
             Command::new("espeak")
-                .arg(text)
+                .args(["--", text])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
@@ -301,7 +301,7 @@ fn speak_with_os_tts(
 
     #[cfg(target_os = "macos")]
     let spawned = Command::new("say")
-        .arg(text)
+        .args(["--", text])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();

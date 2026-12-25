@@ -10,7 +10,6 @@ use dictator_core::{
     Runtime, TurnContext,
 };
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::{mpsc, Arc};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -624,22 +623,22 @@ impl BackendBridge {
         });
     }
 
-    pub fn run_console_command(&self, workspace: PathBuf, command: String) {
+    pub fn run_console_command(
+        &self,
+        workspace: PathBuf,
+        sandbox: dictator_core::config::SandboxConfig,
+        timeout_secs: u64,
+        command: String,
+    ) {
         let tx = self.tx.clone();
         self.rt.spawn(async move {
-            let (prog, arg_flag) = if cfg!(windows) {
-                ("cmd", "/C")
-            } else {
-                ("sh", "-c")
-            };
-            let result = tokio::process::Command::new(prog)
-                .arg(arg_flag)
-                .arg(&command)
-                .current_dir(&workspace)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .output()
-                .await;
+            let result = dictator_core::sandbox::run_sandboxed_shell(
+                &workspace,
+                &command,
+                &sandbox,
+                timeout_secs.max(5),
+            )
+            .await;
             match result {
                 Ok(out) => {
                     let mut text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -666,7 +665,7 @@ impl BackendBridge {
                 Err(err) => {
                     let _ = tx.send(BackendEvent::ConsoleOutput {
                         command,
-                        output: format!("Failed to spawn shell: {err}"),
+                        output: format!("Sandboxed shell error: {err:#}"),
                         exit_ok: false,
                     });
                 }
