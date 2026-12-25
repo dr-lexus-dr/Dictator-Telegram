@@ -20,9 +20,7 @@
 use crate::config::SandboxConfig;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
-#[cfg(target_os = "linux")]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::time::{Duration, Instant};
 use tokio::process::Command;
@@ -165,6 +163,19 @@ pub fn probe_sandbox(cfg: &SandboxConfig) -> SandboxProbe {
     }
 }
 
+fn clean_workspace_path(workspace: &Path) -> PathBuf {
+    let canonical = std::fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf());
+    #[cfg(windows)]
+    {
+        if let Some(s) = canonical.to_str() {
+            if let Some(stripped) = s.strip_prefix(r"\\?\") {
+                return PathBuf::from(stripped);
+            }
+        }
+    }
+    canonical
+}
+
 /// Execute a shell command inside the workspace with OS kernel sandbox enforcement.
 pub async fn run_sandboxed_shell(
     workspace: &Path,
@@ -172,7 +183,7 @@ pub async fn run_sandboxed_shell(
     cfg: &SandboxConfig,
     timeout_secs: u64,
 ) -> Result<Output> {
-    let canonical_ws = std::fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf());
+    let canonical_ws = clean_workspace_path(workspace);
     let sandbox_tmp = canonical_ws.join(".dictator-tmp");
     let _ = std::fs::create_dir_all(&sandbox_tmp);
 
@@ -830,9 +841,10 @@ mod tests {
         };
 
         #[cfg(not(windows))]
-        let cmd = "printf '%s|%s' \"${DICTATOR_TELEGRAM_BOT_TOKEN:-}\" \"${DICTATOR_WORKSPACE:-}\"";
+        let cmd =
+            "printf '%s::%s' \"${DICTATOR_TELEGRAM_BOT_TOKEN:-}\" \"${DICTATOR_WORKSPACE:-}\"";
         #[cfg(windows)]
-        let cmd = "echo %DICTATOR_TELEGRAM_BOT_TOKEN%|%DICTATOR_WORKSPACE%";
+        let cmd = "echo %DICTATOR_TELEGRAM_BOT_TOKEN%::%DICTATOR_WORKSPACE%";
 
         let out = run_sandboxed_shell(&ws, cmd, &cfg, 10).await.unwrap();
         assert!(out.status.success());
