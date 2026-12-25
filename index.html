@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dictator — Native Rust AI Agent for Linux, Windows &amp; macOS</title>
+  <meta
+    name="description"
+    content="Native Rust port of Telegram's Dictator AI assistant for Linux, Windows, and macOS. Zero-VM OS kernel sandbox (Landlock, Seatbelt, Win32 Job Objects), offline whisper-rs dictation, OpenAI Codex, MCP, and Unix socket IPC for tdesktop."
+  />
+  <meta property="og:title" content="Dictator — Native Rust AI Agent for Linux, Windows &amp; macOS" />
+  <meta
+    property="og:description"
+    content="Zero-VM OS kernel sandbox, offline whisper-rs dictation, OpenAI Codex, Deep Memory vector search, and Telegram remote control in ~10 MB native installers."
+  />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="dt-header">
+    <div class="dt-header-inner">
+      <nav class="dt-nav" aria-label="Primary">
+        <a href="#top" class="is-active" data-i18n="nav_home">Dictator</a>
+        <a href="#overview" data-i18n="nav_overview">Overview</a>
+        <a href="#sandbox" data-i18n="nav_sandbox">Sandbox</a>
+        <a href="#downloads" class="hide-sm" data-i18n="nav_downloads">Downloads</a>
+        <a href="#faq" data-i18n="nav_faq">FAQ</a>
+      </nav>
+      <div class="dt-header-actions">
+        <button type="button" class="dt-hdr-btn" id="langToggle" aria-label="Switch language">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/>
+          </svg>
+          <span id="langLabel">EN</span>
+        </button>
+        <a
+          class="dt-hdr-btn hide-sm"
+          href="https://github.com/dr-lexus-dr/Dictator-Telegram"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.19-3.37-1.19a2.65 2.65 0 0 0-1.11-1.46c-.91-.62.07-.61.07-.61a2.1 2.1 0 0 1 1.53 1.03 2.13 2.13 0 0 0 2.91.83 2.13 2.13 0 0 1 .64-1.34c-2.22-.25-4.56-1.11-4.56-4.95a3.88 3.88 0 0 1 1.03-2.69 3.6 3.6 0 0 1 .1-2.65s.84-.27 2.75 1.03a9.5 9.5 0 0 1 5 0c1.91-1.3 2.75-1.03 2.75-1.03a3.6 3.6 0 0 1 .1 2.65 3.88 3.88 0 0 1 1.03 2.69c0 3.85-2.34 4.7-4.57 4.95a2.39 2.39 0 0 1 .68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <button
+          type="button"
+          class="dt-hdr-btn dt-hdr-icon-btn"
+          id="themeToggle"
+          aria-label="Toggle night theme"
+          title="Night theme"
+        >
+          <svg id="themeIconSun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ─── HERO TOUR STAGE ─── -->
+    <section class="dt-hero" aria-label="Dictator Interactive Tour">
+      <!-- Platform Switcher Pill -->
+      <div class="dt-switcher" id="osSwitcher" data-index="0" role="tablist" aria-label="Target platform">
+        <div class="dt-switcher-pill" aria-hidden="true"></div>
+        <button type="button" role="tab" aria-selected="true" data-os="linux" class="is-active">
+          <span>Linux</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-os="windows">
+          <span>Windows</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-os="macos">
+          <span>macOS</span>
+        </button>
+      </div>
+
+      <!-- Dynamic Slide Title & Subtitle -->
+      <div class="dt-hero-copy" id="heroCopy">
+        <h1 class="dt-hero-title" id="heroTitle">Dictator</h1>
+        <p class="dt-hero-sub" id="heroSub">
+          A native Rust AI agent for Linux, Windows &amp; macOS. It types what you say — with zero VM.
+        </p>
+      </div>
+
+      <!-- Laptop Simulator + Frosted Tour Controls -->
+      <div class="dt-stage-wrap">
+        <div class="dt-laptop">
+          <div class="dt-bezel">
+            <div class="dt-camera" aria-hidden="true"></div>
+            <div class="dsim" id="dsim">
+              <!-- Simulated Sidebar -->
+              <aside class="dw-sidebar" aria-label="Dictator app sections">
+                <div class="dw-traffic" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <div class="dw-search">
+                  <span data-i18n="sim_search">Search</span>
+                  <kbd>Ctrl+K</kbd>
+                </div>
+
+                <div class="dw-nav-group">
+                  <button type="button" class="dw-nav-item is-active" data-slide="0">
+                    <span class="dw-tile">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 3 10.5V21h6v-6h6v6h6V10.5L12 3z"/></svg>
+                    </span>
+                    <span data-i18n="sim_home">Home</span>
+                  </button>
+                  <button type="button" class="dw-nav-item" data-slide="1">
+                    <span class="dw-tile">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 10v4M9 6v12M13 4v16M17 8v8M21 11v2"/></svg>
+                    </span>
+                    <span data-i18n="sim_dictation">Dictation</span>
+                  </button>
+                </div>
+
+                <div class="dw-nav-group">
+                  <div class="dw-nav-label" data-i18n="sim_group_agent">Agent</div>
+                  <button type="button" class="dw-nav-item" data-slide="2">
+                    <span class="dw-tile">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+                    </span>
+                    <span data-i18n="sim_model">Model</span>
+                  </button>
+                  <button type="button" class="dw-nav-item" data-slide="3">
+                    <span class="dw-tile">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9.8 4.6-1.3 8-4.8 8-9.8V7l-8-4z"/></svg>
+                    </span>
+                    <span id="simOsNav">Linux</span>
+                  </button>
+                  <button type="button" class="dw-nav-item" data-slide="4">
+                    <span class="dw-tile">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v6M12 16v6M4.9 4.9l4.2 4.2M14.9 14.9l4.2 4.2M2 12h6M16 12h6"/></svg>
+                    </span>
+                    <span data-i18n="sim_plugins">Plugins</span>
+                  </button>
+                </div>
+
+                <div class="dw-nav-group">
+                  <div class="dw-nav-label" data-i18n="sim_group_perms">Permissions</div>
+                  <button type="button" class="dw-nav-item" data-slide="5">
+                    <span class="dw-tile">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M21 4 3 11.4l6.3 2.1L18 7.5l-6.6 7.4 6.5 4.8L21 4z"/></svg>
+                    </span>
+                    <span>Telegram</span>
+                  </button>
+                </div>
+
+                <div class="dw-status-card">
+                  <div class="dw-status-left">
+                    <span class="dw-pulse" id="simPulse"></span>
+                    <div>
+                      <div class="dw-status-title" id="simStateLabel">Running</div>
+                      <div class="dw-status-sub" id="simStateSub">Telegram + Unix IPC</div>
+                    </div>
+                  </div>
+                  <button type="button" class="dw-stop-dot" id="simPowerBtn" aria-label="Toggle daemon">
+                    <svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5"/></svg>
+                  </button>
+                </div>
+              </aside>
+
+              <!-- Simulated App Content Pane -->
+              <div class="dw-main">
+                <!-- SLIDE 0: HOME -->
+                <div class="dw-view is-active" data-view="0">
+                  <div class="dw-hero-card">
+                    <div class="dw-hero-left">
+                      <canvas class="dw-orb-canvas" id="orbCanvas" width="120" height="120" aria-label="3D neural particle orb"></canvas>
+                      <div>
+                        <div class="dw-hero-name">Dictator</div>
+                        <div class="dw-badge" id="simHeroBadge">Running · v1.2.0</div>
+                      </div>
+                    </div>
+                    <button type="button" class="dw-btn" id="simHeroToggle" data-i18n="sim_stop">Stop</button>
+                  </div>
+                  <div class="dw-note" id="simHomeNote">
+                    Native Rust core (~30 MB RAM). Kernel-isolated subprocesses, XChaCha20-Poly1305 vault.
+                  </div>
+
+                  <div class="dw-sec-title" data-i18n="sim_status">Status</div>
+                  <div class="dw-box">
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M21 4 3 11.4l6.3 2.1L18 7.5l-6.6 7.4 6.5 4.8L21 4z"/></svg></span>
+                        <div class="dw-row-title">Telegram Bot &amp; IPC</div>
+                      </div>
+                      <div class="dw-row-meta" data-i18n="sim_connected">Connected</div>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>
+                        <div class="dw-row-title">OpenAI Codex</div>
+                      </div>
+                      <div class="dw-row-meta" data-i18n="sim_signed_in">Signed in</div>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9.8 4.6-1.3 8-4.8 8-9.8V7l-8-4z"/></svg></span>
+                        <div class="dw-row-title" data-i18n="sim_sandbox_row">OS Kernel Sandbox</div>
+                      </div>
+                      <div class="dw-row-meta" id="simSandboxBadge">Landlock LSM</div>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+                        <div class="dw-row-title" data-i18n="sim_memory_row">Deep Memory</div>
+                      </div>
+                      <div class="dw-row-meta">256-dim local</div>
+                    </div>
+                  </div>
+
+                  <div class="dw-sec-title" data-i18n="sim_settings">Settings</div>
+                  <div class="dw-box">
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></span>
+                        <div>
+                          <div class="dw-row-title" data-i18n="sim_autostart">Open at Login</div>
+                          <div class="dw-row-sub" data-i18n="sim_autostart_sub">Starts in the system tray in the background</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="Open at Login"></button>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></span>
+                        <div>
+                          <div class="dw-row-title" data-i18n="sim_tts">Voice Replies (TTS)</div>
+                          <div class="dw-row-sub" data-i18n="sim_tts_sub">Speak assistant answers aloud with OS or OpenAI voices</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="false" aria-label="Voice Replies"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- SLIDE 1: DICTATION -->
+                <div class="dw-view" data-view="1">
+                  <div class="dw-dictation-stage">
+                    <div class="dw-hud-pill">
+                      <span class="dw-hud-kbd">Ctrl+Shift+Space</span>
+                      <canvas class="dw-wave-canvas" id="waveCanvas" width="224" height="44"></canvas>
+                      <span data-i18n="sim_listening">Listening</span>
+                    </div>
+                    <div class="dw-transcript-preview">
+                      <span id="dictationTyped">Ship the Rust v1.2.0 release across Linux, Windows, and macOS with native kernel sandboxing</span><span class="dw-cursor"></span>
+                    </div>
+                  </div>
+
+                  <div class="dw-sec-title" data-i18n="sim_stt_engine">Speech Recognition</div>
+                  <div class="dw-box">
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">Embedded whisper-rs (GGML)</div>
+                          <div class="dw-row-sub">ggml-base.bin · 100% offline, zero external binaries</div>
+                        </div>
+                      </div>
+                      <div class="dw-row-meta">142 MB</div>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg></span>
+                        <div>
+                          <div class="dw-row-title" data-i18n="sim_ptt">Global Push-to-Talk</div>
+                          <div class="dw-row-sub" data-i18n="sim_ptt_sub">Works across all desktop apps (Tap or Hold mode)</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="Global Push-to-Talk"></button>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></span>
+                        <div>
+                          <div class="dw-row-title" data-i18n="sim_cleanup">AI Cleanup &amp; Digit Guard</div>
+                          <div class="dw-row-sub" data-i18n="sim_cleanup_sub">Fixes punctuation while preserving numbers and code terms</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="AI Cleanup"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- SLIDE 2: MODEL -->
+                <div class="dw-view" data-view="2">
+                  <div class="dw-sec-title" data-i18n="sim_providers">Connected Providers</div>
+                  <div class="dw-box">
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M8 12h8M12 8v8"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">OpenAI Codex</div>
+                          <div class="dw-row-sub">gpt-5.3-codex · Responses API or local codex login</div>
+                        </div>
+                      </div>
+                      <div class="dw-row-meta">Active</div>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 21h4l1.8-4.5h4.4L16 21h4L12 3z"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">Anthropic Claude</div>
+                          <div class="dw-row-sub">claude-sonnet-4 · native Messages API</div>
+                        </div>
+                      </div>
+                      <div class="dw-row-meta">Ready</div>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">OpenRouter</div>
+                          <div class="dw-row-sub">Gemini, DeepSeek, Claude &amp; 200+ models</div>
+                        </div>
+                      </div>
+                      <div class="dw-row-meta">Ready</div>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 10h8M8 14h5"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">Ollama (Local)</div>
+                          <div class="dw-row-sub">127.0.0.1:11434 · zero API key, 100% private</div>
+                        </div>
+                      </div>
+                      <div class="dw-row-meta">Offline</div>
+                    </div>
+                  </div>
+                  <div class="dw-box">
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span>
+                        <div>
+                          <div class="dw-row-title" data-i18n="sim_autospeed">Automatic Speed</div>
+                          <div class="dw-row-sub" data-i18n="sim_autospeed_sub">Routes quick dictation cleanups to your fast model</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="Automatic speed"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- SLIDE 3: OS KERNEL SANDBOX -->
+                <div class="dw-view" data-view="3">
+                  <div class="dw-box">
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9.8 4.6-1.3 8-4.8 8-9.8V7l-8-4z"/></svg></span>
+                        <div>
+                          <div class="dw-row-title" id="simSandboxTitle">Linux Landlock LSM Active</div>
+                          <div class="dw-row-sub" id="simSandboxSub">Blocks ~/.ssh, Telegram tdata &amp; outside writes at kernel level</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-btn dw-btn-primary" id="runSelfTestBtn" data-i18n="sim_selftest">Run Self-Test</button>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+                        <div>
+                          <div class="dw-row-title" data-i18n="sim_scrub">Scrub secrets from child env</div>
+                          <div class="dw-row-sub" data-i18n="sim_scrub_sub">Strips API keys, bot tokens &amp; cloud credentials before spawn</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="Scrub secrets"></button>
+                    </div>
+                    <div class="dw-row">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">Native Unix Socket IPC (tdesktop)</div>
+                          <div class="dw-row-sub">unix://$XDG_RUNTIME_DIR/dictator.sock (mode 0600)</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="Unix socket IPC"></button>
+                    </div>
+                  </div>
+
+                  <div class="dw-term" id="sandboxTerm" aria-live="polite">
+                    <div><span class="dw-term-dim">$</span> dictator sandbox self-test</div>
+                    <div><span class="dw-term-ok">[OK]</span> workspace/note.txt <span class="dw-term-dim">read/write allowed</span></div>
+                    <div><span class="dw-term-ok">[BLOCKED]</span> TelegramDesktop/tdata/key_datas <span class="dw-term-deny">-&gt; EACCES (kernel)</span></div>
+                    <div><span class="dw-term-ok">[BLOCKED]</span> ~/.ssh/id_ed25519 <span class="dw-term-deny">-&gt; EACCES (kernel)</span></div>
+                    <div><span class="dw-term-ok">[PASS]</span> <span id="sandboxTermSummary">Landlock LSM enforced · child tree inherits rules · 12 ms</span></div>
+                  </div>
+                </div>
+
+                <!-- SLIDE 4: PLUGINS & MCP -->
+                <div class="dw-view" data-view="4">
+                  <div class="dw-seg" id="pluginFilterSeg" role="tablist">
+                    <button type="button" class="is-active" data-filter="all">For You</button>
+                    <button type="button" data-filter="mcp">MCP · 3</button>
+                    <button type="button" data-filter="tools">Agents · 2</button>
+                  </div>
+                  <div class="dw-box" id="pluginList">
+                    <div class="dw-row" data-cat="tools">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">OpenAI Codex (codex_exec)</div>
+                          <div class="dw-row-sub">Autonomous workspace refactoring via local Codex CLI</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="Codex tool"></button>
+                    </div>
+                    <div class="dw-row" data-cat="mcp">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">Blender MCP Bridge</div>
+                          <div class="dw-row-sub">Stdio MCP host bridge — no VM tunnel needed</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="Blender MCP"></button>
+                    </div>
+                    <div class="dw-row" data-cat="mcp">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">Filesystem &amp; GitHub MCP</div>
+                          <div class="dw-row-sub">Persistent JSON-RPC stdio servers (mcp__server__tool)</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="GitHub MCP"></button>
+                    </div>
+                    <div class="dw-row" data-cat="tools">
+                      <div class="dw-row-left">
+                        <span class="dw-tile-md"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h4"/></svg></span>
+                        <div>
+                          <div class="dw-row-title">SKILL.md Workflows &amp; Sub-Agents</div>
+                          <div class="dw-row-sub">Drop custom skill folders directly into data/skills</div>
+                        </div>
+                      </div>
+                      <button type="button" class="dw-switch" role="switch" aria-checked="true" aria-label="Skills"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- SLIDE 5: IN CONTROL (PERMISSIONS + SHEET) -->
+                <div class="dw-view" data-view="5">
+                  <div class="dw-sheet" id="approvalSheet">
+                    <div>
+                      <div class="dw-row-title" id="sheetTitle">Dictator wants to run `codex_exec`</div>
+                      <div class="dw-row-sub" id="sheetSub">Workspace: ~/projects/app · sandboxed</div>
+                    </div>
+                    <div class="dw-sheet-actions">
+                      <button type="button" class="dw-btn" id="sheetDeny">Deny</button>
+                      <button type="button" class="dw-btn dw-btn-primary" id="sheetAllow">Allow</button>
+                    </div>
+                  </div>
+
+                  <div class="dw-sec-title" data-i18n="sim_policy_rules">Policy Rules (First Match Wins)</div>
+                  <div class="dw-box">
+                    <div class="dw-row">
+                      <div>
+                        <div class="dw-row-title">Workspace Files</div>
+                        <div class="dw-row-sub">read_file, write_file, edit_file (symlink-safe)</div>
+                      </div>
+                      <div class="dw-seg" data-perm-group>
+                        <button type="button" class="is-active">Allow</button>
+                        <button type="button">Ask</button>
+                        <button type="button">Deny</button>
+                      </div>
+                    </div>
+                    <div class="dw-row">
+                      <div>
+                        <div class="dw-row-title">Sandboxed Shell &amp; Codex</div>
+                        <div class="dw-row-sub">shell, codex_exec</div>
+                      </div>
+                      <div class="dw-seg" data-perm-group>
+                        <button type="button">Allow</button>
+                        <button type="button" class="is-active">Ask</button>
+                        <button type="button">Deny</button>
+                      </div>
+                    </div>
+                    <div class="dw-row">
+                      <div>
+                        <div class="dw-row-title">MCP Servers (mcp__*)</div>
+                        <div class="dw-row-sub">External tools &amp; desktop bridges</div>
+                      </div>
+                      <div class="dw-seg" data-perm-group>
+                        <button type="button">Allow</button>
+                        <button type="button" class="is-active">Ask</button>
+                        <button type="button">Deny</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="dt-laptop-base" aria-hidden="true">
+            <div class="dt-laptop-notch"></div>
+          </div>
+        </div>
+
+        <!-- Right-Side Vertical Tour Dots + Play Button -->
+        <div class="dt-tour-rail" aria-label="Tour slides">
+          <div class="dt-dots" id="tourDots">
+            <button type="button" class="dt-dot is-active" data-slide="0" aria-label="Slide 1: Dictator"></button>
+            <button type="button" class="dt-dot" data-slide="1" aria-label="Slide 2: Dictation"></button>
+            <button type="button" class="dt-dot" data-slide="2" aria-label="Slide 3: Any model"></button>
+            <button type="button" class="dt-dot" data-slide="3" aria-label="Slide 4: Kernel-isolated"></button>
+            <button type="button" class="dt-dot" data-slide="4" aria-label="Slide 5: Plugins"></button>
+            <button type="button" class="dt-dot" data-slide="5" aria-label="Slide 6: In control"></button>
+          </div>
+          <button type="button" class="dt-tour-play" id="tourPlayBtn" aria-label="Play feature tour" title="Play feature tour">
+            <svg id="tourPlayIcon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M3 2l7 4-7 4V2z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Hero Download CTA -->
+      <div class="dt-get">
+        <div class="dt-cta-row">
+          <a
+            class="dt-btn dt-primary"
+            id="heroDownloadBtn"
+            href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/Dictator-1.2.0-x86_64.AppImage"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m0 0l-5-5m5 5l5-5M5 20h14"/>
+            </svg>
+            <span id="heroDownloadLabel">Download for Linux</span>
+          </a>
+          <a
+            class="dt-btn dt-secondary"
+            href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/tag/v1.2.0"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="cta_releases"
+          >
+            All Releases (v1.2.0)
+          </a>
+        </div>
+        <div class="dt-caption">
+          <span id="heroOsCaption">Linux x86_64 · .AppImage / .deb · ~10–13 MB · Zero VM</span>
+          <span>|</span>
+          <a href="https://github.com/dr-lexus-dr/Dictator-Telegram" target="_blank" rel="noopener noreferrer" data-i18n="cta_source">Source code</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── EDITORIAL MARKETING BODY ─── -->
+    <div class="dt-about">
+      <!-- What is Dictator -->
+      <section id="overview" class="dt-intro dt-rise">
+        <p class="dt-eyebrow" data-i18n="eyebrow_what">What is Dictator</p>
+        <h2 data-i18n="what_h2">An AI agent that runs natively on Linux, Windows &amp; macOS — and talks to you in Telegram.</h2>
+        <p class="dt-lead" data-i18n="what_lead">
+          Open-source Rust re-architecture of Telegram's Dictator with zero virtual machine overhead (~30 MB RAM instead of a 4 GB Debian VM). Dictate offline with embedded whisper-rs, summon Pocket Jarvis with Ctrl+K, automate workflows over MCP and OpenAI Codex, or message your computer from your phone via Telegram — all behind OS kernel sandboxing.
+        </p>
+      </section>
+
+      <!-- How It Works -->
+      <section class="dt-rise">
+        <h3 class="dt-h3" data-i18n="eyebrow_how">How it works</h3>
+        <ol class="dt-steps">
+          <li>
+            <span class="dt-step-num">1</span>
+            <b data-i18n="step1_t">You ask or speak</b>
+            <p data-i18n="step1_p">Hold Ctrl+Shift+Space in any app for offline whisper-rs dictation, press Ctrl+K for Pocket Jarvis, or send a voice note from Telegram.</p>
+          </li>
+          <li>
+            <span class="dt-step-num">2</span>
+            <b data-i18n="step2_t">Your rules &amp; kernel sandbox apply</b>
+            <p data-i18n="step2_p">Allow / Ask / Deny policies gate every risky tool. Linux Landlock, macOS Seatbelt, and Win32 Job Objects isolate subprocesses while secrets stay encrypted in XChaCha20-Poly1305.</p>
+          </li>
+          <li>
+            <span class="dt-step-num">3</span>
+            <b data-i18n="step3_t">The agent works locally</b>
+            <p data-i18n="step3_p">Edits workspace files, queries offline 256-dim Deep Memory, runs sandboxed scripts, calls MCP servers, or delegates coding tasks to OpenAI Codex.</p>
+          </li>
+          <li>
+            <span class="dt-step-num">4</span>
+            <b data-i18n="step4_t">Results come back</b>
+            <p data-i18n="step4_p">Clean answers, code diffs, morning briefings, and cron reports arrive in the native GUI, spoken TTS, Telegram chat, or local tdesktop IPC.</p>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Zero-VM OS Kernel Sandbox -->
+      <section id="sandbox" class="dt-rise">
+        <h3 class="dt-h3" data-i18n="eyebrow_sandbox">Zero-VM Kernel Isolation &amp; tdesktop IPC</h3>
+        <div class="dt-sandbox-grid">
+          <article class="dt-card">
+            <div class="dt-card-head">
+              <span class="dt-tile-dark">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9.8 4.6-1.3 8-4.8 8-9.8V7l-8-4z"/></svg>
+              </span>
+              <span class="dt-pill-meta">Linux</span>
+            </div>
+            <h4>Landlock LSM &amp; bubblewrap</h4>
+            <p data-i18n="sb_linux_p">
+              Enforced inside the Linux kernel via pre_exec with PR_SET_NO_NEW_PRIVS. Workspace is read-write; reading ~/.ssh or TelegramDesktop/tdata fails with EACCES across the entire child process tree.
+            </p>
+            <div class="dt-card-code">cat tdata/key_datas -&gt; EACCES</div>
+          </article>
+
+          <article class="dt-card">
+            <div class="dt-card-head">
+              <span class="dt-tile-dark">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8"/></svg>
+              </span>
+              <span class="dt-pill-meta">macOS</span>
+            </div>
+            <h4>XNU Seatbelt (sandbox-exec)</h4>
+            <p data-i18n="sb_macos_p">
+              Default-deny SBPL profile enforced by the XNU kernel: system runtimes read-only, workspace read-write, all host secrets denied (EPERM), irreversibly inherited by child Python or shell processes.
+            </p>
+            <div class="dt-card-code">(deny default) -&gt; EPERM</div>
+          </article>
+
+          <article class="dt-card">
+            <div class="dt-card-head">
+              <span class="dt-tile-dark">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>
+              </span>
+              <span class="dt-pill-meta">Windows</span>
+            </div>
+            <h4>Win32 Job Object + UI Isolation</h4>
+            <p data-i18n="sb_win_p">
+              Caps process memory and active child counts, blocks clipboard and desktop access, scrubs sensitive environment variables, and atomically terminates the entire child tree on timeout or stop.
+            </p>
+            <div class="dt-card-code">KILL_ON_JOB_CLOSE · UILIMIT</div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Try Asking 3x2 Cards -->
+      <section class="dt-rise">
+        <h3 class="dt-h3" data-i18n="eyebrow_asks">Try asking</h3>
+        <ul class="dt-asks">
+          <li>
+            <span class="dt-tile-dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12"/></svg></span>
+            <p data-i18n="ask1">"Use codex_exec to add unit tests for the auth module and summarize the diff."</p>
+            <span>OpenAI Codex · Workspace</span>
+          </li>
+          <li>
+            <span class="dt-tile-dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg></span>
+            <p data-i18n="ask2">"Hold Ctrl+Shift+Space and dictate a clean engineering update straight into Slack or Telegram."</p>
+            <span>Offline whisper-rs · DotScope</span>
+          </li>
+          <li>
+            <span class="dt-tile-dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+            <p data-i18n="ask3">"Every weekday at 09:00, build a briefing from my open tasks and memories and send it to Telegram."</p>
+            <span>Cron Automations · TTS</span>
+          </li>
+          <li>
+            <span class="dt-tile-dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></span>
+            <p data-i18n="ask4">"What did we decide last week about the database schema migration?"</p>
+            <span>Deep Memory · 256-dim RRF</span>
+          </li>
+          <li>
+            <span class="dt-tile-dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v6M12 16v6M4.9 4.9l4.2 4.2M14.9 14.9l4.2 4.2M2 12h6M16 12h6"/></svg></span>
+            <p data-i18n="ask5">"Connect the Blender MCP server and adjust the lighting rig in the active scene."</p>
+            <span>MCP Stdio · Policy Gated</span>
+          </li>
+          <li>
+            <span class="dt-tile-dark"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v5c0 5 3.4 8.5 8 9.8 4.6-1.3 8-4.8 8-9.8V7l-8-4z"/></svg></span>
+            <p data-i18n="ask6">"Run a local Python script inside the sandbox to parse this CSV without touching my home directory."</p>
+            <span>Landlock / Seatbelt / Job Object</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Direct Downloads v1.2.0 -->
+      <section id="downloads" class="dt-rise">
+        <h3 class="dt-h3" data-i18n="eyebrow_downloads">Download v1.2.0</h3>
+        <div class="dt-downloads">
+          <div class="dt-card">
+            <div class="dt-card-head">
+              <h4>Linux (x86_64)</h4>
+              <span class="dt-pill-meta">X11 &amp; Wayland</span>
+            </div>
+            <p data-i18n="dl_linux_p">Pure-Rust tray (ksni D-Bus, zero GTK3), Landlock LSM sandbox, native Unix socket IPC.</p>
+            <div class="dt-dl-links">
+              <a class="dt-dl-chip" href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/Dictator-1.2.0-x86_64.AppImage">.AppImage</a>
+              <a class="dt-dl-chip" href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/dictator_1.2.0_amd64.deb">.deb</a>
+              <a class="dt-dl-chip" href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/dictator-linux-x86_64.tar.gz">.tar.gz</a>
+            </div>
+          </div>
+
+          <div class="dt-card">
+            <div class="dt-card-head">
+              <h4>Windows (10 / 11)</h4>
+              <span class="dt-pill-meta">x86_64</span>
+            </div>
+            <p data-i18n="dl_win_p">Native WiX .msi installer (adds CLI to PATH + Start Menu), Win32 tray, Job Object isolation.</p>
+            <div class="dt-dl-links">
+              <a class="dt-dl-chip" href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/Dictator-1.2.0-x86_64.msi">.msi Installer</a>
+              <a class="dt-dl-chip" href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/dictator-windows-x86_64.zip">.zip Portable</a>
+            </div>
+          </div>
+
+          <div class="dt-card">
+            <div class="dt-card-head">
+              <h4>macOS (Apple Silicon)</h4>
+              <span class="dt-pill-meta">arm64</span>
+            </div>
+            <p data-i18n="dl_macos_p">Native Dictator.app bundle in .dmg (~11 MB, zero VM), Seatbelt kernel sandbox, say TTS.</p>
+            <div class="dt-dl-links">
+              <a class="dt-dl-chip" href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/Dictator-1.2.0-arm64.dmg">.dmg</a>
+              <a class="dt-dl-chip" href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/dictator-macos-arm64.tar.gz">.tar.gz</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section id="faq" class="dt-rise">
+        <h3 class="dt-h3" data-i18n="eyebrow_faq">Questions</h3>
+        <div class="dt-faq">
+          <details open>
+            <summary data-i18n="faq1_q">How does zero-VM security compare to a 4 GB Linux VM?</summary>
+            <div class="dt-faq-body" data-i18n="faq1_a">
+              Instead of booting a full virtual machine, Dictator confines every agent subprocess with native OS kernel primitives: <code>Landlock LSM</code> / <code>bwrap</code> on Linux, default-deny <code>Seatbelt</code> on macOS, and <code>Win32 Job Objects + UI Restrictions</code> on Windows. Restrictions are irreversibly inherited by child processes (Python, scripts, compiled tools), environment secrets are scrubbed before spawn, and you can verify kernel blocking live with one click via <code>Run Self-Test</code>.
+            </div>
+          </details>
+          <details>
+            <summary data-i18n="faq2_q">Do I need an API key?</summary>
+            <div class="dt-faq-body" data-i18n="faq2_a">
+              No. You can run 100% locally with <code>Ollama</code> + embedded offline <code>whisper-rs</code> (GGML) + OS voice synthesis, or sign in with your existing ChatGPT Plus/Pro plan via local <code>codex login</code>. When you do want cloud models, OpenAI, OpenAI Codex, Anthropic, and OpenRouter are built in.
+            </div>
+          </details>
+          <details>
+            <summary data-i18n="faq3_q">Can it integrate with Telegram Desktop (tdesktop)?</summary>
+            <div class="dt-faq-body" data-i18n="faq3_a">
+              Yes. The Rust core runs as a headless daemon exposing a native Unix domain socket at <code>$XDG_RUNTIME_DIR/dictator.sock</code> (mode <code>0600</code>) alongside loopback HTTP JSON (<code>127.0.0.1:8787</code>), mirroring macOS Dictator's <code>/v1/status</code>, <code>/v1/command</code>, and <code>/v1/chat</code> contract without forcing any UI framework on <code>tdesktop</code>.
+            </div>
+          </details>
+          <details>
+            <summary data-i18n="faq4_q">Where do my API keys and memories live?</summary>
+            <div class="dt-faq-body" data-i18n="faq4_a">
+              Everything stays locally on your machine. Secrets are encrypted at rest with <code>XChaCha20-Poly1305</code> (AAD-bound to each key name, <code>0600</code> key file) and redacted from logs. Deep Memory builds a local 256-dimensional vector index offline — nothing is sent to third-party memory clouds.
+            </div>
+          </details>
+          <details>
+            <summary data-i18n="faq5_q">Can I control my computer from my phone?</summary>
+            <div class="dt-faq-body" data-i18n="faq5_a">
+              Yes. Paste a <code>@BotFather</code> token, start Dictator, and send <code>/pair &lt;code&gt;</code> from your phone. You can send text or voice notes and approve or deny sensitive tool calls with inline Telegram buttons.
+            </div>
+          </details>
+        </div>
+      </section>
+    </div>
+
+    <!-- ─── FOOTER CTA ─── -->
+    <footer class="dt-end dt-rise">
+      <div class="dt-endmark" aria-hidden="true">
+        <div class="dt-wbars">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="dt-bigmark">
+          <svg width="40" height="40" viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="16" stroke="#ffffff" stroke-width="2.6" stroke-opacity="0.9"/>
+            <circle cx="32" cy="32" r="4.8" fill="#ffffff"/>
+            <circle cx="32" cy="16" r="2.5" fill="#ffffff"/>
+            <circle cx="45.8" cy="24" r="2.5" fill="#ffffff"/>
+            <circle cx="45.8" cy="40" r="2.5" fill="#ffffff"/>
+            <circle cx="32" cy="48" r="2.5" fill="#ffffff"/>
+            <circle cx="18.2" cy="40" r="2.5" fill="#ffffff"/>
+            <circle cx="18.2" cy="24" r="2.5" fill="#ffffff"/>
+          </svg>
+        </div>
+        <div class="dt-wbars">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <h2 data-i18n="footer_h2">Meet Dictator.</h2>
+      <div class="dt-cta-row">
+        <a
+          class="dt-btn dt-primary"
+          id="footerDownloadBtn"
+          href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/Dictator-1.2.0-x86_64.AppImage"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m0 0l-5-5m5 5l5-5M5 20h14"/>
+          </svg>
+          <span id="footerDownloadLabel">Download for Linux</span>
+        </a>
+        <a
+          class="dt-btn dt-secondary"
+          href="https://github.com/dr-lexus-dr/Dictator-Telegram"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-i18n="cta_github"
+        >
+          View on GitHub
+        </a>
+      </div>
+      <div class="dt-footer-meta">
+        <span>Linux · Windows · macOS · Rust 1.92+ · MIT License · </span>
+        <a href="https://github.com/dr-lexus-dr/Dictator-Telegram/releases/download/v1.2.0/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt</a>
+      </div>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
