@@ -465,10 +465,15 @@ const LINUX_RO_SYSTEM_PATHS: &[&str] = &[
 #[cfg(target_os = "linux")]
 fn probe_landlock_available() -> bool {
     use landlock::{Access, AccessFs, Ruleset, RulesetAttr, ABI};
+    // `Ruleset::default()` uses `CompatLevel::BestEffort`, which returns `Ok`
+    // with `fd = None` when the kernel has Landlock disabled. Checking for a
+    // real kernel FD prevents false-positive "Landlock active" reports.
     Ruleset::default()
         .handle_access(AccessFs::from_all(ABI::V5))
         .and_then(|r| r.create())
-        .is_ok()
+        .ok()
+        .and_then(Option::<std::os::unix::io::OwnedFd>::from)
+        .is_some()
 }
 
 #[cfg(target_os = "linux")]
@@ -514,6 +519,16 @@ async fn run_linux_sandboxed(
         }
     }
 
+    // Build the Landlock ruleset and add all path rules BEFORE fork().
+    // `Command::pre_exec` runs between fork() and execve() in a multi-threaded
+    // Tokio process, so it MUST only execute async-signal-safe syscalls with
+    // zero heap allocations or mutex locks.
+    let landlock_fd = prepare_linux_landlock(&ro_paths, &rw_paths)?;
+    let raw_landlock_fd: libc::c_int = landlock_fd
+        .as_ref()
+        .map(std::os::unix::io::AsRawFd::as_raw_fd)
+        .unwrap_or(-1);
+
     let mut cmd = raw_shell_command(command);
     cmd.current_dir(workspace)
         .env("DICTATOR_WORKSPACE", workspace)
@@ -530,11 +545,14 @@ async fn run_linux_sandboxed(
     }
 
     // Apply in-kernel Landlock LSM + PR_SET_NO_NEW_PRIVS + RLIMIT_FSIZE in the
-    // forked child right before execve().
+    // forked child right before execve() using strictly async-signal-safe syscalls.
     unsafe {
         cmd.pre_exec(move || {
             // 1) Never allow privilege escalation via setuid/file capabilities.
-            let _ = libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+            //    Also required by landlock_restrict_self(2).
+            if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
 
             // 2) Cap single-file writes at 256 MiB to prevent disk exhaustion.
             let fsize_limit = libc::rlimit {
@@ -543,28 +561,52 @@ async fn run_linux_sandboxed(
             };
             let _ = libc::setrlimit(libc::RLIMIT_FSIZE, &fsize_limit);
 
-            // 3) Enforce Landlock LSM filesystem isolation.
-            apply_linux_landlock(&ro_paths, &rw_paths)?;
+            // 3) Enforce the pre-constructed Landlock LSM ruleset FD.
+            //    `landlock_create_ruleset` opens the FD with O_CLOEXEC, so it
+            //    closes automatically on execve(); we also close it here.
+            if raw_landlock_fd >= 0 {
+                let rc = libc::syscall(
+                    libc::SYS_landlock_restrict_self,
+                    raw_landlock_fd,
+                    0 as libc::c_uint,
+                );
+                let saved_err = if rc != 0 {
+                    Some(std::io::Error::last_os_error())
+                } else {
+                    None
+                };
+                let _ = libc::close(raw_landlock_fd);
+                if let Some(err) = saved_err {
+                    return Err(err);
+                }
+            }
             Ok(())
         });
     }
 
-    run_with_timeout(cmd, timeout_secs).await
+    // Keep `landlock_fd` alive across `cmd.spawn()` inside `run_with_timeout`,
+    // then close the parent's copy once the child finishes.
+    let output = run_with_timeout(cmd, timeout_secs).await;
+    drop(landlock_fd);
+    output
 }
 
 #[cfg(target_os = "linux")]
-fn apply_linux_landlock(ro_paths: &[PathBuf], rw_paths: &[PathBuf]) -> std::io::Result<()> {
+fn prepare_linux_landlock(
+    ro_paths: &[PathBuf],
+    rw_paths: &[PathBuf],
+) -> Result<Option<std::os::unix::io::OwnedFd>> {
     use landlock::{
         Access, AccessFs, PathBeneath, PathFd, Ruleset, RulesetAttr, RulesetCreatedAttr, ABI,
     };
 
     let abi = ABI::V5;
     let Ok(ruleset) = Ruleset::default().handle_access(AccessFs::from_all(abi)) else {
-        return Ok(());
+        return Ok(None);
     };
     let Ok(created) = ruleset.create() else {
         // Older kernel without Landlock support — PR_SET_NO_NEW_PRIVS still active.
-        return Ok(());
+        return Ok(None);
     };
 
     let ro_dir_access = AccessFs::from_read(abi);
@@ -603,14 +645,11 @@ fn apply_linux_landlock(ro_paths: &[PathBuf], rw_paths: &[PathBuf]) -> std::io::
         }
     }
 
-    let created = created.add_rules(rules).map_err(|err| {
-        std::io::Error::new(std::io::ErrorKind::PermissionDenied, err.to_string())
-    })?;
+    let created = created
+        .add_rules(rules)
+        .map_err(|err| anyhow::anyhow!("failed to add Landlock rules: {err}"))?;
 
-    created.restrict_self().map_err(|err| {
-        std::io::Error::new(std::io::ErrorKind::PermissionDenied, err.to_string())
-    })?;
-    Ok(())
+    Ok(Option::<std::os::unix::io::OwnedFd>::from(created))
 }
 
 #[cfg(target_os = "linux")]
@@ -1148,7 +1187,14 @@ mod tests {
         let ws = dir.path().join("ws");
         std::fs::create_dir_all(&ws).unwrap();
         let cfg = SandboxConfig::default();
+        let probe = probe_sandbox(&cfg);
         let res = run_sandbox_self_test(&ws, &cfg).await;
-        assert!(res.passed, "self-test failed: {}", res.summary);
+        if probe.supported {
+            assert!(res.passed, "self-test failed: {}", res.summary);
+        } else {
+            // Honest reporting: when the container kernel disables Landlock LSM,
+            // self-test must report failure rather than a false positive.
+            assert!(!res.passed, "expected honest failure without kernel LSM");
+        }
     }
 }
