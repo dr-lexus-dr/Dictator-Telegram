@@ -73,7 +73,7 @@ pub fn settings_page(
     let _ = palette;
 }
 
-/// `PageHeader` with crisp optical hierarchy (30px icon tile + 24px bold title + 13px subtitle).
+/// `PageHeader` with crisp optical hierarchy (34px icon tile + 24px bold title + 13px subtitle).
 pub fn page_header(
     ui: &mut egui::Ui,
     palette: &DictatorPalette,
@@ -84,42 +84,42 @@ pub fn page_header(
 ) {
     ui.add_space(24.0);
     ui.horizontal(|ui| {
-        draw_icon_tile(ui, icon, accent_color, palette, 30.0, false);
+        draw_icon_tile(ui, icon, accent_color, palette, 34.0, false);
         ui.add_space(12.0);
         ui.label(
             egui::RichText::new(title)
-                .font(FontId::proportional(23.0))
+                .font(FontId::proportional(24.0))
                 .strong()
                 .color(palette.text),
         );
     });
     if !subtitle.is_empty() {
-        ui.add_space(5.0);
+        ui.add_space(6.0);
         ui.label(
             egui::RichText::new(subtitle)
                 .font(FontId::proportional(13.0))
                 .color(palette.secondary),
         );
     }
-    ui.add_space(16.0);
+    ui.add_space(18.0);
 }
 
 pub fn section_caption(ui: &mut egui::Ui, palette: &DictatorPalette, text: &str) {
-    ui.add_space(20.0);
+    ui.add_space(22.0);
     ui.horizontal(|ui| {
         ui.add_space(4.0);
         ui.label(
             egui::RichText::new(text)
-                .font(FontId::proportional(13.0))
+                .font(FontId::proportional(12.5))
                 .strong()
-                .color(palette.text),
+                .color(palette.secondary),
         );
     });
     ui.add_space(8.0);
 }
 
 pub fn section_note(ui: &mut egui::Ui, palette: &DictatorPalette, text: &str) {
-    ui.add_space(6.0);
+    ui.add_space(7.0);
     ui.horizontal_wrapped(|ui| {
         ui.add_space(4.0);
         ui.label(
@@ -144,7 +144,7 @@ pub fn section_error(ui: &mut egui::Ui, palette: &DictatorPalette, text: &str) {
     ui.add_space(6.0);
 }
 
-/// Content-layer grouped card (`12px` radius, opaque `palette.card`, subtle hairline border).
+/// Content-layer grouped card (`14px` radius, opaque `palette.card`, subtle hairline + ambient shadow).
 pub fn settings_card(
     ui: &mut egui::Ui,
     palette: &DictatorPalette,
@@ -154,12 +154,78 @@ pub fn settings_card(
         .fill(palette.card)
         .corner_radius(CornerRadius::same(CARD_RADIUS as u8))
         .stroke(Stroke::new(1.0_f32, palette.border))
+        .shadow(palette.card_shadow())
         .inner_margin(egui::Margin::ZERO)
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             add_contents(ui);
         });
+}
+
+/// Compact clickable KPI / telemetry card for dashboard grids.
+pub fn stat_card(
+    ui: &mut egui::Ui,
+    palette: &DictatorPalette,
+    width: f32,
+    icon: IconKind,
+    accent: Color32,
+    label: &str,
+    value: &str,
+    detail: &str,
+) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 76.0), Sense::click());
+    let fill = if resp.is_pointer_button_down_on() {
+        palette.surface_hover
+    } else if resp.hovered() {
+        palette.surface
+    } else {
+        palette.card
+    };
+    let border = if resp.hovered() {
+        palette.hero_border
+    } else {
+        palette.border
+    };
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(CARD_RADIUS as u8), fill);
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(CARD_RADIUS as u8),
+        Stroke::new(1.0_f32, border),
+        egui::StrokeKind::Inside,
+    );
+
+    let tile = Rect::from_min_size(
+        Pos2::new(rect.left() + 12.0, rect.top() + 12.0),
+        Vec2::splat(24.0),
+    );
+    crate::icons::paint_icon_tile(ui.painter(), tile, icon, accent, palette, false);
+
+    ui.painter().text(
+        Pos2::new(rect.left() + 44.0, rect.top() + 24.0),
+        egui::Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(11.5),
+        palette.secondary,
+    );
+    ui.painter().text(
+        Pos2::new(rect.left() + 14.0, rect.bottom() - 24.0),
+        egui::Align2::LEFT_CENTER,
+        value,
+        FontId::proportional(17.0),
+        palette.text,
+    );
+    if !detail.is_empty() {
+        ui.painter().text(
+            Pos2::new(rect.right() - 12.0, rect.bottom() - 22.0),
+            egui::Align2::RIGHT_CENTER,
+            detail,
+            FontId::monospace(10.5),
+            palette.muted,
+        );
+    }
+    resp.clicked()
 }
 
 /// Hairline `RowDivider` inset 54px (after icon) or 16px (no icon).
@@ -551,7 +617,7 @@ fn pill_button(
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), FontId::proportional(12.5), fg);
-    let desired = Vec2::new((galley.size().x + 28.0).max(60.0), 28.0);
+    let desired = Vec2::new((galley.size().x + 30.0).max(64.0), 30.0);
     let sense = if enabled {
         Sense::click()
     } else {
@@ -559,7 +625,7 @@ fn pill_button(
     };
     let (rect, resp) = ui.allocate_exact_size(desired, sense);
 
-    // Zero-latency tactile pointer-down compression (0.97 scale, Emil Kowalski §1 & §10)
+    // Zero-latency tactile pointer-down compression (0.965 scale)
     let pressed = enabled && resp.is_pointer_button_down_on();
     let scale = spring_step(
         ui.ctx(),
@@ -586,7 +652,17 @@ fn pill_button(
         CornerRadius::same(radius),
         with_alpha(fill, alpha),
     );
-    if !prominent && enabled {
+    if prominent && enabled {
+        ui.painter().rect_stroke(
+            draw_rect,
+            CornerRadius::same(radius),
+            Stroke::new(
+                1.0_f32,
+                with_alpha(Color32::WHITE, if palette.is_dark { 36 } else { 52 }),
+            ),
+            egui::StrokeKind::Inside,
+        );
+    } else if !prominent && enabled {
         ui.painter().rect_stroke(
             draw_rect,
             CornerRadius::same(radius),
@@ -811,17 +887,31 @@ pub fn neural_brain_hero(
         })
         * press_scale;
 
-    // Layered ambient outer halo
-    let halo_col = if active {
-        with_alpha(palette.accent, if palette.is_dark { 22 } else { 14 })
+    // Layered dual ambient holographic halo
+    let orb_accent = if palette.monochrome {
+        palette.text
+    } else if active {
+        palette.telegram
     } else {
-        with_alpha(palette.secondary, 16)
+        palette.accent
     };
-    painter.circle_filled(center, radius + 10.0, halo_col);
+    painter.circle_filled(
+        center,
+        radius + 14.0,
+        with_alpha(orb_accent, if palette.is_dark { 16 } else { 12 }),
+    );
+    painter.circle_filled(
+        center,
+        radius + 7.0,
+        with_alpha(orb_accent, if palette.is_dark { 26 } else { 18 }),
+    );
     painter.circle_stroke(
         center,
         radius + 10.0,
-        Stroke::new(1.0_f32, with_alpha(palette.hero_border, 90)),
+        Stroke::new(
+            1.0_f32,
+            with_alpha(orb_accent, if palette.is_dark { 56 } else { 36 }),
+        ),
     );
 
     // Fibonacci sphere of 72 glowing neural dust particles

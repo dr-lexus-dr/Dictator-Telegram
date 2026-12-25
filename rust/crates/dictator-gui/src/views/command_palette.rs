@@ -383,7 +383,7 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, palette: &DictatorPalette
                                     for (idx, entry) in entries.iter().take(12).enumerate() {
                                         let is_selected = idx == state.command_palette_index;
                                         let (row_r, resp) = ui.allocate_exact_size(
-                                            Vec2::new(panel_w - 16.0, 44.0),
+                                            Vec2::new(panel_w - 16.0, 46.0),
                                             Sense::click(),
                                         );
                                         if resp.hovered() {
@@ -392,20 +392,38 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, palette: &DictatorPalette
                                         if is_selected {
                                             ui.painter().rect_filled(
                                                 row_r,
-                                                CornerRadius::same(10),
+                                                CornerRadius::same(11),
+                                                palette.selection_fill(),
+                                            );
+                                            ui.painter().rect_stroke(
+                                                row_r,
+                                                CornerRadius::same(11),
+                                                Stroke::new(1.0_f32, palette.selection_stroke()),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                            let bar = Rect::from_min_size(
+                                                Pos2::new(
+                                                    row_r.left() + 2.0,
+                                                    row_r.center().y - 9.0,
+                                                ),
+                                                Vec2::new(3.0, 18.0),
+                                            );
+                                            ui.painter().rect_filled(
+                                                bar,
+                                                CornerRadius::same(2),
                                                 palette.accent,
                                             );
                                         } else if resp.is_pointer_button_down_on() {
                                             ui.painter().rect_filled(
                                                 row_r,
-                                                CornerRadius::same(10),
-                                                with_alpha(palette.text, 22),
+                                                CornerRadius::same(11),
+                                                with_alpha(palette.text, 18),
                                             );
                                         }
 
                                         let tile_r = Rect::from_center_size(
-                                            Pos2::new(row_r.left() + 22.0, row_r.center().y),
-                                            Vec2::splat(24.0),
+                                            Pos2::new(row_r.left() + 25.0, row_r.center().y),
+                                            Vec2::splat(26.0),
                                         );
                                         paint_icon_tile(
                                             ui.painter(),
@@ -416,39 +434,52 @@ pub fn show(ctx: &egui::Context, state: &mut AppState, palette: &DictatorPalette
                                             is_selected,
                                         );
 
-                                        let title_col = if is_selected {
-                                            palette.accent_text
-                                        } else {
-                                            palette.text
-                                        };
-                                        let sub_col = if is_selected {
-                                            with_alpha(palette.accent_text, 195)
-                                        } else {
-                                            palette.secondary
-                                        };
-
                                         ui.painter().text(
-                                            Pos2::new(row_r.left() + 44.0, row_r.center().y - 7.5),
+                                            Pos2::new(row_r.left() + 48.0, row_r.center().y - 7.5),
                                             egui::Align2::LEFT_CENTER,
                                             &entry.title,
                                             FontId::proportional(13.0),
-                                            title_col,
+                                            palette.text,
                                         );
                                         ui.painter().text(
-                                            Pos2::new(row_r.left() + 44.0, row_r.center().y + 8.5),
+                                            Pos2::new(row_r.left() + 48.0, row_r.center().y + 8.5),
                                             egui::Align2::LEFT_CENTER,
                                             &entry.subtitle,
                                             FontId::proportional(11.0),
-                                            sub_col,
+                                            palette.secondary,
                                         );
 
                                         if !entry.shortcut.is_empty() {
+                                            let g = ui.painter().layout_no_wrap(
+                                                entry.shortcut.to_string(),
+                                                FontId::monospace(10.5),
+                                                palette.secondary,
+                                            );
+                                            let pill_w = g.size().x + 14.0;
+                                            let pill_r = Rect::from_min_size(
+                                                Pos2::new(
+                                                    row_r.right() - 10.0 - pill_w,
+                                                    row_r.center().y - 10.0,
+                                                ),
+                                                Vec2::new(pill_w, 20.0),
+                                            );
+                                            ui.painter().rect_filled(
+                                                pill_r,
+                                                CornerRadius::same(6),
+                                                palette.surface,
+                                            );
+                                            ui.painter().rect_stroke(
+                                                pill_r,
+                                                CornerRadius::same(6),
+                                                Stroke::new(1.0_f32, palette.border),
+                                                egui::StrokeKind::Inside,
+                                            );
                                             ui.painter().text(
-                                                Pos2::new(row_r.right() - 12.0, row_r.center().y),
-                                                egui::Align2::RIGHT_CENTER,
+                                                pill_r.center(),
+                                                egui::Align2::CENTER_CENTER,
                                                 entry.shortcut,
-                                                FontId::monospace(11.0),
-                                                sub_col,
+                                                FontId::monospace(10.5),
+                                                palette.secondary,
                                             );
                                         }
 

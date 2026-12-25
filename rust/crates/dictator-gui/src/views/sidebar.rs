@@ -17,31 +17,28 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
     // Top search bar + `^K` Command Palette pill
     ui.add_space(14.0);
     egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(10, 0))
+        .inner_margin(egui::Margin::symmetric(12, 0))
         .show(ui, |ui| {
             egui::Frame::new()
-                .fill(with_alpha(
-                    palette.text,
-                    if palette.is_dark { 20 } else { 15 },
-                ))
-                .corner_radius(CornerRadius::same(9))
+                .fill(palette.card)
+                .corner_radius(CornerRadius::same(10))
                 .stroke(Stroke::new(1.0_f32, palette.border))
-                .inner_margin(egui::Margin::symmetric(8, 5))
+                .inner_margin(egui::Margin::symmetric(9, 6))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let (icon_r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
-                        paint_glyph(ui.painter(), icon_r, IconKind::Search, palette.secondary);
-                        ui.add_space(4.0);
+                        paint_glyph(ui.painter(), icon_r, IconKind::Search, palette.muted);
+                        ui.add_space(5.0);
                         let field_w = if state.search_query.is_empty() {
-                            (SIDEBAR_WIDTH - 92.0).max(80.0)
+                            (SIDEBAR_WIDTH - 98.0).max(80.0)
                         } else {
-                            (SIDEBAR_WIDTH - 76.0).max(80.0)
+                            (SIDEBAR_WIDTH - 80.0).max(80.0)
                         };
                         let _resp = ui.add(
                             egui::TextEdit::singleline(&mut state.search_query)
                                 .hint_text(
-                                    egui::RichText::new(lang.t("Search", "Поиск"))
-                                        .color(palette.secondary),
+                                    egui::RichText::new(lang.t("Search…", "Поиск…"))
+                                        .color(palette.muted),
                                 )
                                 .frame(false)
                                 .desired_width(field_w),
@@ -67,9 +64,9 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                     let bg = if pill_resp.is_pointer_button_down_on() {
                                         palette.surface_hover
                                     } else if pill_resp.hovered() {
-                                        palette.surface
+                                        palette.surface_hover
                                     } else {
-                                        palette.card
+                                        palette.surface
                                     };
                                     ui.painter().rect_filled(pill_r, CornerRadius::same(5), bg);
                                     ui.painter().rect_stroke(
@@ -83,7 +80,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                         egui::Align2::CENTER_CENTER,
                                         "^K",
                                         FontId::monospace(10.0),
-                                        palette.text,
+                                        palette.secondary,
                                     );
                                     if pill_resp.clicked() {
                                         state.open_command_palette();
@@ -96,8 +93,8 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
         });
     ui.add_space(10.0);
 
-    // Reserve 74px at the bottom for the status card
-    let scroll_h = (ui.available_height() - 74.0).max(120.0);
+    // Reserve 78px at the bottom for the status card
+    let scroll_h = (ui.available_height() - 78.0).max(120.0);
 
     egui::ScrollArea::vertical()
         .max_height(scroll_h)
@@ -118,24 +115,24 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     });
                 } else {
                     egui::Frame::new()
-                        .inner_margin(egui::Margin::symmetric(10, 2))
+                        .inner_margin(egui::Margin::symmetric(12, 2))
                         .show(ui, |ui| {
                             for item in results {
                                 let (rect, resp) = ui.allocate_exact_size(
-                                    Vec2::new(SIDEBAR_WIDTH - 20.0, 42.0),
+                                    Vec2::new(SIDEBAR_WIDTH - 24.0, 42.0),
                                     Sense::click(),
                                 );
                                 if resp.is_pointer_button_down_on() {
                                     ui.painter().rect_filled(
                                         rect,
-                                        CornerRadius::same(9),
-                                        with_alpha(palette.text, 24),
+                                        CornerRadius::same(10),
+                                        with_alpha(palette.text, 22),
                                     );
                                 } else if resp.hovered() {
                                     ui.painter().rect_filled(
                                         rect,
-                                        CornerRadius::same(9),
-                                        with_alpha(palette.text, 14),
+                                        CornerRadius::same(10),
+                                        with_alpha(palette.text, 12),
                                     );
                                 }
                                 let icon_rect = Rect::from_center_size(
@@ -174,10 +171,10 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 return;
             }
 
-            // Regular grouped navigation list with real interruptible Apple spring capsule
+            // Regular grouped navigation list with smooth tinted spring capsule + left accent indicator
             let groups = Section::groups(lang);
-            let row_w = SIDEBAR_WIDTH - 20.0;
-            let row_h = 34.0;
+            let row_w = SIDEBAR_WIDTH - 24.0;
+            let row_h = 35.0;
             let group_h = 28.0;
 
             let mut total_h = 0.0_f32;
@@ -205,32 +202,44 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
 
             let (list_rect, _) =
                 ui.allocate_exact_size(Vec2::new(SIDEBAR_WIDTH, total_h + 6.0), Sense::hover());
-            let origin = Pos2::new(list_rect.left() + 10.0, list_rect.top());
+            let origin = Pos2::new(list_rect.left() + 12.0, list_rect.top());
 
-            // Draw spring-gliding selection capsule first
+            // Draw refined tinted spring-gliding selection capsule + crisp left indicator pill
             let sel_rect = Rect::from_min_size(
                 Pos2::new(origin.x, origin.y + anim_y + 2.0),
-                Vec2::new(row_w, 30.0),
+                Vec2::new(row_w, 31.0),
             );
             ui.painter()
-                .rect_filled(sel_rect, CornerRadius::same(10), palette.accent);
+                .rect_filled(sel_rect, CornerRadius::same(10), palette.selection_fill());
+            ui.painter().rect_stroke(
+                sel_rect,
+                CornerRadius::same(10),
+                Stroke::new(1.0_f32, palette.selection_stroke()),
+                egui::StrokeKind::Inside,
+            );
+            let indicator = Rect::from_min_size(
+                Pos2::new(sel_rect.left() + 2.0, sel_rect.center().y - 7.5),
+                Vec2::new(3.0, 15.0),
+            );
+            ui.painter()
+                .rect_filled(indicator, CornerRadius::same(2), palette.accent);
 
             let mut cursor_y = 0.0_f32;
             for (title, items) in groups {
                 if let Some(group_title) = title {
                     ui.painter().text(
-                        Pos2::new(origin.x + 8.0, origin.y + cursor_y + group_h - 8.0),
+                        Pos2::new(origin.x + 8.0, origin.y + cursor_y + group_h - 7.0),
                         egui::Align2::LEFT_BOTTOM,
-                        group_title,
-                        FontId::proportional(11.5),
-                        palette.secondary,
+                        group_title.to_uppercase(),
+                        FontId::proportional(10.0),
+                        palette.muted,
                     );
                     cursor_y += group_h;
                 }
                 for sec in items {
                     let row_rect = Rect::from_min_size(
                         Pos2::new(origin.x, origin.y + cursor_y + 2.0),
-                        Vec2::new(row_w, 30.0),
+                        Vec2::new(row_w, 31.0),
                     );
                     let resp = ui.interact(
                         row_rect,
@@ -242,17 +251,17 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         ui.painter().rect_filled(
                             row_rect,
                             CornerRadius::same(10),
-                            with_alpha(palette.text, 24),
+                            with_alpha(palette.text, 18),
                         );
                     } else if !selected && resp.hovered() {
                         ui.painter().rect_filled(
                             row_rect,
                             CornerRadius::same(10),
-                            with_alpha(palette.text, 14),
+                            with_alpha(palette.text, 10),
                         );
                     }
                     let icon_rect = Rect::from_center_size(
-                        Pos2::new(row_rect.left() + 19.0, row_rect.center().y),
+                        Pos2::new(row_rect.left() + 22.0, row_rect.center().y),
                         Vec2::splat(22.0),
                     );
                     paint_icon_tile(
@@ -264,12 +273,14 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         selected,
                     );
                     let label_col = if selected {
-                        palette.accent_text
-                    } else {
                         palette.text
+                    } else if resp.hovered() {
+                        palette.text
+                    } else {
+                        palette.secondary
                     };
                     ui.painter().text(
-                        Pos2::new(row_rect.left() + 38.0, row_rect.center().y),
+                        Pos2::new(row_rect.left() + 41.0, row_rect.center().y),
                         egui::Align2::LEFT_CENTER,
                         sec.title(lang),
                         FontId::proportional(13.0),
@@ -287,19 +298,17 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             Pos2::new(row_rect.right() - 16.0, row_rect.center().y),
                             Vec2::new(18.0, 18.0),
                         );
-                        let (b_bg, b_fg) = if selected {
-                            (palette.accent_text, palette.accent)
-                        } else {
-                            (palette.destructive_fill, Color32::WHITE)
-                        };
-                        ui.painter()
-                            .rect_filled(b_rect, CornerRadius::same(9), b_bg);
+                        ui.painter().rect_filled(
+                            b_rect,
+                            CornerRadius::same(9),
+                            palette.destructive_fill,
+                        );
                         ui.painter().text(
                             b_rect.center(),
                             egui::Align2::CENTER_CENTER,
                             badge_text,
                             FontId::proportional(10.5),
-                            b_fg,
+                            Color32::WHITE,
                         );
                     }
 
@@ -311,40 +320,28 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             }
         });
 
-    // Bottom Liquid-Glass-accented Status Card (54px tall, 14px radius, top specular hairline)
+    // Bottom Status Card (clean elevated surface without distracting specular artifact)
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        ui.add_space(10.0);
+        ui.add_space(12.0);
         egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(10, 0))
+            .inner_margin(egui::Margin::symmetric(12, 0))
             .show(ui, |ui| {
-                let card_w = SIDEBAR_WIDTH - 20.0;
+                let card_w = SIDEBAR_WIDTH - 24.0;
                 let (rect, card_resp) =
-                    ui.allocate_exact_size(Vec2::new(card_w, 54.0), Sense::click());
-                let fill_alpha = if card_resp.is_pointer_button_down_on() {
-                    28
+                    ui.allocate_exact_size(Vec2::new(card_w, 56.0), Sense::click());
+                let fill = if card_resp.is_pointer_button_down_on() {
+                    palette.surface_hover
                 } else if card_resp.hovered() {
-                    22
+                    palette.surface
                 } else {
-                    15
+                    palette.card
                 };
-                ui.painter().rect_filled(
-                    rect,
-                    CornerRadius::same(14),
-                    with_alpha(palette.text, fill_alpha),
-                );
+                ui.painter().rect_filled(rect, CornerRadius::same(14), fill);
                 ui.painter().rect_stroke(
                     rect,
                     CornerRadius::same(14),
                     Stroke::new(1.0_f32, palette.border),
                     egui::StrokeKind::Inside,
-                );
-                // Top specular highlight
-                ui.painter().line_segment(
-                    [
-                        Pos2::new(rect.left() + 14.0, rect.top() + 1.0),
-                        Pos2::new(rect.right() - 14.0, rect.top() + 1.0),
-                    ],
-                    Stroke::new(1.0_f32, palette.glass_highlight),
                 );
 
                 let (dot_color, status_title, status_sub) = if state.daemon_running {
@@ -371,13 +368,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     )
                 } else {
                     (
-                        palette.secondary,
+                        palette.muted,
                         lang.t("Not set up", "Не настроен"),
                         lang.t("Add API key in Model", "Добавьте ключ в Модель"),
                     )
                 };
 
-                let dot_center = Pos2::new(rect.left() + 16.0, rect.top() + 19.0);
+                let dot_center = Pos2::new(rect.left() + 16.0, rect.top() + 20.0);
                 if state.daemon_running && !palette.reduce_motion {
                     let t = ui.input(|i| i.time) as f32;
                     let phase = (t * 0.9).fract();
@@ -391,24 +388,24 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 ui.painter().circle_filled(dot_center, 4.0, dot_color);
 
                 ui.painter().text(
-                    Pos2::new(rect.left() + 26.0, rect.top() + 19.0),
+                    Pos2::new(rect.left() + 27.0, rect.top() + 20.0),
                     egui::Align2::LEFT_CENTER,
                     status_title,
                     FontId::proportional(12.5),
                     palette.text,
                 );
                 ui.painter().text(
-                    Pos2::new(rect.left() + 26.0, rect.top() + 36.0),
+                    Pos2::new(rect.left() + 27.0, rect.top() + 37.0),
                     egui::Align2::LEFT_CENTER,
                     status_sub,
                     FontId::proportional(11.0),
                     palette.secondary,
                 );
 
-                // Right circular 28x28 tactile action button
+                // Right circular 30x30 tactile action button
                 let btn_rect = Rect::from_center_size(
                     Pos2::new(rect.right() - 22.0, rect.center().y),
-                    Vec2::splat(28.0),
+                    Vec2::splat(30.0),
                 );
                 let btn_resp = ui.interact(
                     btn_rect,
@@ -416,35 +413,32 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                     Sense::click(),
                 );
                 let btn_r = if btn_resp.is_pointer_button_down_on() {
-                    13.2
+                    13.8
                 } else {
-                    14.0
+                    15.0
                 };
-                ui.painter().circle_filled(
-                    btn_rect.center(),
-                    btn_r,
-                    with_alpha(
-                        palette.text,
-                        if btn_resp.is_pointer_button_down_on() {
-                            42
-                        } else if btn_resp.hovered() {
-                            32
-                        } else {
-                            20
-                        },
-                    ),
-                );
+                let btn_bg = if state.daemon_running {
+                    with_alpha(palette.rose, if btn_resp.hovered() { 48 } else { 32 })
+                } else {
+                    with_alpha(palette.accent, if btn_resp.hovered() { 54 } else { 36 })
+                };
+                let btn_icon_col = if state.daemon_running {
+                    palette.rose
+                } else {
+                    palette.accent
+                };
+                ui.painter().circle_filled(btn_rect.center(), btn_r, btn_bg);
                 ui.painter().circle_stroke(
                     btn_rect.center(),
                     btn_r,
-                    Stroke::new(1.0_f32, palette.hero_border),
+                    Stroke::new(1.0_f32, with_alpha(btn_icon_col, 80)),
                 );
                 let sym = if state.daemon_running {
                     IconKind::Stop
                 } else {
                     IconKind::Play
                 };
-                paint_glyph(ui.painter(), btn_rect.shrink(8.0), sym, palette.accent);
+                paint_glyph(ui.painter(), btn_rect.shrink(9.0), sym, btn_icon_col);
 
                 if btn_resp.clicked() {
                     if state.daemon_running {
