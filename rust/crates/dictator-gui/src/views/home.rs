@@ -1,16 +1,17 @@
 use crate::i18n::Lang;
 use crate::icons::IconKind;
 use crate::state::{AppState, Section, TIPS_EN, TIPS_RU};
-use crate::theme::{DictatorPalette, HERO_RADIUS};
+use crate::theme::{with_alpha, DictatorPalette, HERO_RADIUS};
 use crate::widgets::{
     clickable_row, neural_brain_hero, primary_button, row_divider, secondary_button,
     section_caption, section_note, settings_card, settings_page, settings_row, settings_switch,
+    stat_card,
 };
 use eframe::egui::{self, CornerRadius, FontId, Pos2, Sense, Stroke, Vec2};
 
 /// Apple HIG Home view:
-/// Hero card with momentum-driven 3D neural orb, Pocket Jarvis Mission Control & Daily Briefing,
-/// Setup Journey with vertical progress rail, Status summary card, and Appearance/Accessibility settings.
+/// Hero card with momentum-driven 3D neural orb, Live Telemetry KPI strip,
+/// Pocket Jarvis Mission Control & Daily Briefing, Setup Journey, and Appearance settings.
 pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) {
     let lang = state.lang;
     let model_ready = state.has_model_ready();
@@ -19,22 +20,23 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
     let setup_done = model_ready && (tg_ready || state.daemon_running);
 
     settings_page(ui, palette, |ui| {
-        ui.add_space(18.0);
+        ui.add_space(20.0);
 
-        // ─── HERO CARD (`home-hero`, concentric 20px radius + subtle top highlight) ───
+        // ─── HERO CARD (`home-hero`, concentric 20px radius + ambient shadow) ───
         let hero_resp = egui::Frame::new()
             .fill(palette.card)
             .corner_radius(CornerRadius::same(HERO_RADIUS as u8))
             .stroke(Stroke::new(1.0_f32, palette.hero_border))
+            .shadow(palette.card_shadow())
             .inner_margin(egui::Margin {
-                left: 12,
-                right: 18,
-                top: 14,
-                bottom: 14,
+                left: 14,
+                right: 20,
+                top: 16,
+                bottom: 16,
             })
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ui.set_min_height(100.0);
+                ui.set_min_height(104.0);
                 ui.horizontal(|ui| {
                     // Draggable momentum-physics 3D neural brain
                     let triggered = neural_brain_hero(
@@ -53,18 +55,18 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         }
                     }
 
-                    ui.add_space(12.0);
+                    ui.add_space(14.0);
 
-                    // Title + status badge pill
+                    // Title + tinted semantic status badge pill
                     ui.vertical(|ui| {
                         ui.add_space(16.0);
                         ui.label(
                             egui::RichText::new("Dictator")
-                                .font(FontId::proportional(25.0))
+                                .font(FontId::proportional(26.0))
                                 .strong()
                                 .color(palette.text),
                         );
-                        ui.add_space(6.0);
+                        ui.add_space(7.0);
 
                         let (dot_col, status_label) = if state.daemon_running {
                             (
@@ -87,13 +89,17 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             (palette.mint, lang.t("Ready to start", "Готов к запуску"))
                         } else {
                             (
-                                palette.secondary,
-                                lang.t("Not set up yet", "Ещё не настроен"),
+                                palette.amber,
+                                lang.t("Setup required", "Требуется настройка"),
                             )
                         };
 
                         egui::Frame::new()
-                            .fill(palette.hero_status_fill)
+                            .fill(with_alpha(dot_col, if palette.is_dark { 26 } else { 20 }))
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                with_alpha(dot_col, if palette.is_dark { 74 } else { 58 }),
+                            ))
                             .corner_radius(CornerRadius::same(12))
                             .inner_margin(egui::Margin::symmetric(10, 4))
                             .show(ui, |ui| {
@@ -157,6 +163,65 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 "Закрутите или нажмите сферу для совета · Ctrl+K в любом месте открывает Pocket Jarvis.",
             ),
         );
+
+        // ─── LIVE TELEMETRY KPI STRIP (3 compact interactive metric cards) ───
+        ui.add_space(8.0);
+        let gap = 10.0;
+        let card_w = ((ui.available_width() - gap * 2.0) / 3.0).max(120.0);
+        let (vec_count, mem_total, vec_dim) = state.runtime.memory.vector_stats();
+        let sb_probe = dictator_core::sandbox::probe_sandbox(&state.config.security.sandbox);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(gap, 0.0);
+            let model_short = if state.config.model.chars().count() > 14 {
+                format!(
+                    "{}…",
+                    state.config.model.chars().take(13).collect::<String>()
+                )
+            } else {
+                state.config.model.clone()
+            };
+            if stat_card(
+                ui,
+                palette,
+                card_w,
+                IconKind::Cpu,
+                palette.violet,
+                lang.t("AI Engine", "AI-модель"),
+                &model_short,
+                state.config.provider.as_str(),
+            ) {
+                state.section = Section::Model;
+            }
+            if stat_card(
+                ui,
+                palette,
+                card_w,
+                IconKind::Memory,
+                palette.memory,
+                lang.t("Deep Memory", "Память"),
+                &format!("{mem_total} {}", lang.t("facts", "фактов")),
+                &format!("{vec_count}×{vec_dim}d"),
+            ) {
+                state.section = Section::Memory;
+            }
+            let sb_accent = if sb_probe.enabled && sb_probe.supported {
+                palette.mint
+            } else {
+                palette.amber
+            };
+            if stat_card(
+                ui,
+                palette,
+                card_w,
+                IconKind::Shield,
+                sb_accent,
+                lang.t("OS Sandbox", "Песочница"),
+                &sb_probe.backend,
+                &format!("CPU {:.0}%", state.metrics.cpu_percent),
+            ) {
+                state.section = Section::System;
+            }
+        });
 
         // Quick Hero "More" drawer
         if state.show_hero_more {

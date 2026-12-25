@@ -128,15 +128,33 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             state.config.provider.display_name(),
                             state.config.model
                         );
-                        ui.label(
-                            egui::RichText::new(badge)
-                                .font(FontId::monospace(11.5))
-                                .color(palette.secondary),
-                        );
+                        egui::Frame::new()
+                            .fill(palette.surface)
+                            .stroke(Stroke::new(1.0_f32, palette.border))
+                            .corner_radius(CornerRadius::same(12))
+                            .inner_margin(egui::Margin::symmetric(10, 4))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    let (dot_r, _) = ui
+                                        .allocate_exact_size(Vec2::splat(7.0), egui::Sense::hover());
+                                    let dot_c = if state.has_model_ready() {
+                                        palette.mint
+                                    } else {
+                                        palette.amber
+                                    };
+                                    ui.painter().circle_filled(dot_r.center(), 3.5, dot_c);
+                                    ui.add_space(4.0);
+                                    ui.label(
+                                        egui::RichText::new(badge)
+                                            .font(FontId::monospace(11.0))
+                                            .color(palette.secondary),
+                                    );
+                                });
+                            });
                     });
                 });
 
-                ui.add_space(10.0);
+                ui.add_space(12.0);
 
                 // Interactive Tool Approval Card
                 if let Some((approval, _)) = &state.pending_approval {
@@ -149,6 +167,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         .fill(palette.card)
                         .corner_radius(CornerRadius::same(CARD_RADIUS as u8))
                         .stroke(Stroke::new(1.5_f32, palette.amber))
+                        .shadow(palette.card_shadow())
                         .inner_margin(egui::Margin::same(14))
                         .show(ui, |ui| {
                             ui.set_min_width(ui.available_width());
@@ -227,14 +246,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                 }
 
                 // Messages transcript card
-                let composer_h = 102.0;
+                let composer_h = 104.0;
                 let chat_h = (ui.available_height() - composer_h).max(220.0);
 
                 egui::Frame::new()
                     .fill(palette.card)
                     .corner_radius(CornerRadius::same(CARD_RADIUS as u8))
                     .stroke(Stroke::new(1.0_f32, palette.border))
-                    .inner_margin(egui::Margin::same(14))
+                    .shadow(palette.card_shadow())
+                    .inner_margin(egui::Margin::same(16))
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         ui.set_min_height(chat_h);
@@ -245,51 +265,116 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 if state.chat_messages.is_empty() && !state.chat_busy {
-                                    ui.add_space(56.0);
+                                    ui.add_space(34.0);
                                     ui.vertical_centered(|ui| {
+                                        let (emblem_r, _) = ui.allocate_exact_size(
+                                            Vec2::splat(46.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        ui.painter().circle_filled(
+                                            emblem_r.center(),
+                                            26.0,
+                                            with_alpha(
+                                                palette.violet,
+                                                if palette.is_dark { 24 } else { 18 },
+                                            ),
+                                        );
+                                        crate::icons::paint_icon_tile(
+                                            ui.painter(),
+                                            emblem_r,
+                                            IconKind::Sparkles,
+                                            palette.violet,
+                                            palette,
+                                            false,
+                                        );
+                                        ui.add_space(14.0);
                                         ui.label(
                                             egui::RichText::new(lang.t(
                                                 "How can Jarvis help you today?",
                                                 "Чем Джарвис может помочь сегодня?",
                                             ))
-                                            .font(FontId::proportional(17.0))
+                                            .font(FontId::proportional(19.0))
                                             .strong()
                                             .color(palette.text),
                                         );
                                         ui.add_space(6.0);
                                         ui.label(
                                             egui::RichText::new(lang.t(
-                                                "Choose a starter prompt, attach your clipboard, or press Ctrl+Shift+Space to speak:",
-                                                "Выберите пример, прикрепите буфер обмена или нажмите Ctrl+Shift+Space для голоса:",
+                                                "Pick a starter workflow, attach your clipboard, or press Ctrl+Shift+Space to speak.",
+                                                "Выберите сценарий, прикрепите буфер обмена или нажмите Ctrl+Shift+Space для голоса.",
                                             ))
                                             .font(FontId::proportional(12.5))
                                             .color(palette.secondary),
                                         );
-                                        ui.add_space(16.0);
+                                    });
+                                    ui.add_space(22.0);
 
-                                        let prompts = [
+                                    let starters = [
+                                        (
+                                            IconKind::Memory,
+                                            palette.memory,
+                                            lang.t("Memory & Tasks Brief", "Сводка памяти и задач"),
                                             lang.t(
                                                 "Summarize my saved memories and open tasks",
                                                 "Сделай сводку по моей памяти и открытым задачам",
                                             ),
+                                        ),
+                                        (
+                                            IconKind::Terminal,
+                                            palette.computer,
+                                            lang.t("Inspect Workspace", "Проверить Workspace"),
                                             lang.t(
                                                 "List files in my workspace and check git status",
                                                 "Покажи файлы в workspace и статус проекта",
                                             ),
+                                        ),
+                                        (
+                                            IconKind::Clock,
+                                            palette.amber,
+                                            lang.t("Morning Automation", "Утренняя автоматизация"),
                                             lang.t(
                                                 "Create a daily morning briefing automation at 09:00 UTC",
                                                 "Создай ежедневный утренний брифинг на 09:00 UTC",
                                             ),
-                                        ];
-                                        for p in prompts {
-                                            if secondary_button(ui, palette, p, !state.chat_busy)
-                                                .clicked()
-                                            {
-                                                state.chat_input = p.to_string();
+                                        ),
+                                        (
+                                            IconKind::Globe,
+                                            palette.telegram,
+                                            lang.t("Research & Summarize", "Поиск и конспект"),
+                                            lang.t(
+                                                "Search the web for the latest Rust release highlights",
+                                                "Найди в интернете главные новости последнего релиза Rust",
+                                            ),
+                                        ),
+                                    ];
+
+                                    let grid_w = (ui.available_width() - 24.0).max(280.0);
+                                    let card_gap = 10.0;
+                                    let col_w = ((grid_w - card_gap) * 0.5).max(140.0);
+                                    let left_pad = ((ui.available_width() - grid_w) * 0.5).max(0.0);
+
+                                    for row in starters.chunks(2) {
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(left_pad);
+                                            ui.spacing_mut().item_spacing =
+                                                Vec2::new(card_gap, 0.0);
+                                            for (icon, accent, title, prompt) in row {
+                                                if starter_prompt_card(
+                                                    ui,
+                                                    palette,
+                                                    col_w,
+                                                    *icon,
+                                                    *accent,
+                                                    title,
+                                                    prompt,
+                                                    !state.chat_busy,
+                                                ) {
+                                                    state.chat_input = (*prompt).to_string();
+                                                }
                                             }
-                                            ui.add_space(6.0);
-                                        }
-                                    });
+                                        });
+                                        ui.add_space(card_gap);
+                                    }
                                 } else {
                                     let msg_count = state.chat_messages.len();
                                     for (idx, msg) in state.chat_messages.iter().enumerate() {
@@ -318,8 +403,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                                             };
                                             egui::Frame::new()
                                                 .fill(fill)
-                                                .corner_radius(CornerRadius::same(14))
-                                                .inner_margin(egui::Margin::symmetric(14, 10))
+                                                .stroke(if is_user {
+                                                    Stroke::NONE
+                                                } else {
+                                                    Stroke::new(1.0_f32, palette.border)
+                                                })
+                                                .corner_radius(CornerRadius::same(15))
+                                                .inner_margin(egui::Margin::symmetric(14, 11))
                                                 .show(ui, |ui| {
                                                     ui.set_max_width(content_w * 0.80);
                                                     render_markdown_body(
@@ -515,6 +605,71 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
             state.submit_chat_prompt(prompt);
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn starter_prompt_card(
+    ui: &mut egui::Ui,
+    palette: &DictatorPalette,
+    width: f32,
+    icon: IconKind,
+    accent: Color32,
+    title: &str,
+    prompt: &str,
+    enabled: bool,
+) -> bool {
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 72.0), sense);
+    let fill = if enabled && resp.is_pointer_button_down_on() {
+        palette.surface_hover
+    } else if enabled && resp.hovered() {
+        palette.surface_hover
+    } else {
+        palette.surface
+    };
+    let stroke_col = if enabled && resp.hovered() {
+        palette.selection_stroke()
+    } else {
+        palette.border
+    };
+    ui.painter().rect_filled(rect, CornerRadius::same(12), fill);
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(12),
+        Stroke::new(1.0_f32, stroke_col),
+        egui::StrokeKind::Inside,
+    );
+
+    let tile_r = egui::Rect::from_min_size(
+        egui::Pos2::new(rect.left() + 12.0, rect.top() + 12.0),
+        Vec2::splat(22.0),
+    );
+    crate::icons::paint_icon_tile(ui.painter(), tile_r, icon, accent, palette, false);
+
+    ui.painter().text(
+        egui::Pos2::new(rect.left() + 42.0, rect.top() + 23.0),
+        egui::Align2::LEFT_CENTER,
+        title,
+        FontId::proportional(12.5),
+        palette.text,
+    );
+    let snippet = if prompt.chars().count() > 42 {
+        format!("{}…", prompt.chars().take(41).collect::<String>())
+    } else {
+        prompt.to_string()
+    };
+    ui.painter().text(
+        egui::Pos2::new(rect.left() + 12.0, rect.bottom() - 18.0),
+        egui::Align2::LEFT_CENTER,
+        snippet,
+        FontId::proportional(11.0),
+        palette.secondary,
+    );
+    enabled && resp.clicked()
 }
 
 fn subtle_inline_action(ui: &mut egui::Ui, palette: &DictatorPalette, label: &str) -> bool {

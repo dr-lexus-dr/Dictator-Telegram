@@ -164,6 +164,7 @@ pub fn settings_card(
 }
 
 /// Compact clickable KPI / telemetry card for dashboard grids.
+#[allow(clippy::too_many_arguments)]
 pub fn stat_card(
     ui: &mut egui::Ui,
     palette: &DictatorPalette,
