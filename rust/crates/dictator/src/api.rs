@@ -156,7 +156,10 @@ pub async fn serve(
     #[cfg(not(unix))]
     let _ = (ipc_socket_path, ipc_enabled);
 
+    #[cfg(unix)]
     let tcp_stop = stop.clone();
+    #[cfg(not(unix))]
+    let tcp_stop = stop;
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             tcp_stop.cancelled().await;
