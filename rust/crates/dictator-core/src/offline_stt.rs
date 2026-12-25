@@ -77,12 +77,23 @@ pub fn find_model_spec(filename: &str) -> Option<&'static WhisperModelSpec> {
 
 pub fn delete_model(filename: &str) -> Result<bool> {
     let p = model_path(filename);
+    clear_model_cache();
     if p.exists() {
         std::fs::remove_file(&p)
             .with_context(|| format!("failed to delete model {}", p.display()))?;
         Ok(true)
     } else {
         Ok(false)
+    }
+}
+
+/// Drops any cached in-memory `whisper-rs` GGML model context.
+pub fn clear_model_cache() {
+    #[cfg(feature = "offline-whisper")]
+    if let Some(slot) = WHISPER_CACHE.get() {
+        if let Ok(mut guard) = slot.lock() {
+            *guard = None;
+        }
     }
 }
 
@@ -193,7 +204,67 @@ pub fn decode_wav_to_16k_mono_f32(wav_path: &Path) -> Result<Vec<f32>> {
     Ok(resampled)
 }
 
+#[cfg(feature = "offline-whisper")]
+struct CachedWhisper {
+    path: PathBuf,
+    file_len: u64,
+    modified: Option<std::time::SystemTime>,
+    ctx: std::sync::Arc<whisper_rs::WhisperContext>,
+}
+
+#[cfg(feature = "offline-whisper")]
+static WHISPER_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<CachedWhisper>>> =
+    std::sync::OnceLock::new();
+
+#[cfg(feature = "offline-whisper")]
+fn get_or_load_whisper_context(
+    resolved_model: &Path,
+) -> Result<std::sync::Arc<whisper_rs::WhisperContext>> {
+    let meta = std::fs::metadata(resolved_model)
+        .with_context(|| format!("failed to stat Whisper model {}", resolved_model.display()))?;
+    let file_len = meta.len();
+    let modified = meta.modified().ok();
+    let cache = WHISPER_CACHE.get_or_init(|| std::sync::Mutex::new(None));
+
+    {
+        let guard = cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(cached) = guard.as_ref() {
+            if cached.path == resolved_model
+                && cached.file_len == file_len
+                && cached.modified == modified
+            {
+                return Ok(cached.ctx.clone());
+            }
+        }
+    }
+
+    let model_str = resolved_model
+        .to_str()
+        .ok_or_else(|| anyhow!("Whisper model path is not valid UTF-8"))?;
+    let ctx = std::sync::Arc::new(
+        whisper_rs::WhisperContext::new_with_params(
+            model_str,
+            whisper_rs::WhisperContextParameters::default(),
+        )
+        .map_err(|err| anyhow!("failed to initialize whisper-rs context: {err}"))?,
+    );
+
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *guard = Some(CachedWhisper {
+        path: resolved_model.to_path_buf(),
+        file_len,
+        modified,
+        ctx: ctx.clone(),
+    });
+    Ok(ctx)
+}
+
 /// Runs 100% offline embedded GGML speech recognition via `whisper-rs` (zero external binaries).
+/// Loaded GGML weights are cached in memory across dictations to avoid reloading hundreds of MB.
 #[cfg(feature = "offline-whisper")]
 pub async fn transcribe_offline_wav(
     model_filename: &str,
@@ -221,15 +292,7 @@ pub async fn transcribe_offline_wav(
 
     tokio::task::spawn_blocking(move || -> Result<String> {
         let pcm = decode_wav_to_16k_mono_f32(&wav_owned)?;
-        let model_str = resolved_model
-            .to_str()
-            .ok_or_else(|| anyhow!("Whisper model path is not valid UTF-8"))?;
-
-        let ctx = whisper_rs::WhisperContext::new_with_params(
-            model_str,
-            whisper_rs::WhisperContextParameters::default(),
-        )
-        .map_err(|err| anyhow!("failed to initialize whisper-rs context: {err}"))?;
+        let ctx = get_or_load_whisper_context(&resolved_model)?;
 
         let mut state = ctx
             .create_state()
