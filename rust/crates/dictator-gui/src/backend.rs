@@ -224,10 +224,53 @@ impl EventSink for GuiEventSink {
     }
 }
 
+struct SharedCore {
+    config_fingerprint: String,
+    runtime: Arc<Runtime>,
+    agent: Arc<Agent>,
+    sessions: Arc<tokio::sync::Mutex<SessionStore>>,
+}
+
+type SharedCoreSlot = Arc<tokio::sync::Mutex<Option<SharedCore>>>;
+
+async fn acquire_shared_core(
+    slot: &SharedCoreSlot,
+    config: &Config,
+) -> anyhow::Result<(
+    Arc<Runtime>,
+    Arc<Agent>,
+    Arc<tokio::sync::Mutex<SessionStore>>,
+)> {
+    let fingerprint = serde_json::to_string(config).unwrap_or_default();
+    let mut guard = slot.lock().await;
+    if let Some(core) = guard.as_ref() {
+        if core.config_fingerprint == fingerprint {
+            return Ok((
+                core.runtime.clone(),
+                core.agent.clone(),
+                core.sessions.clone(),
+            ));
+        }
+    }
+    let runtime = Runtime::load(config.clone())?;
+    let agent = Arc::new(Agent::from_runtime(runtime.clone()).await?);
+    let sessions = Arc::new(tokio::sync::Mutex::new(SessionStore::load(
+        runtime.data_dir.join("sessions.json"),
+    )?));
+    *guard = Some(SharedCore {
+        config_fingerprint: fingerprint,
+        runtime: runtime.clone(),
+        agent: agent.clone(),
+        sessions: sessions.clone(),
+    });
+    Ok((runtime, agent, sessions))
+}
+
 pub struct BackendBridge {
     rt: tokio::runtime::Runtime,
     tx: mpsc::Sender<BackendEvent>,
     rx: mpsc::Receiver<BackendEvent>,
+    shared: SharedCoreSlot,
     daemon_shutdown: Option<CancellationToken>,
     chat_cancel: Option<CancellationToken>,
     tts: TtsController,
@@ -244,10 +287,21 @@ impl BackendBridge {
             rt,
             tx,
             rx,
+            shared: Arc::new(tokio::sync::Mutex::new(None)),
             daemon_shutdown: None,
             chat_cancel: None,
             tts: TtsController::new(),
         })
+    }
+
+    /// Invalidates the cached Runtime/Agent/SessionStore so the next request picks up
+    /// updated configuration or external session resets.
+    pub fn invalidate_shared_core(&self) {
+        let slot = self.shared.clone();
+        self.rt.spawn(async move {
+            let mut guard = slot.lock().await;
+            *guard = None;
+        });
     }
 
     pub fn poll_events(&self) -> Vec<BackendEvent> {
@@ -282,22 +336,14 @@ impl BackendBridge {
         let token = CancellationToken::new();
         self.daemon_shutdown = Some(token.clone());
         let tx = self.tx.clone();
+        let shared = self.shared.clone();
 
         self.rt.spawn(async move {
-            let runtime = match Runtime::load(config.clone()) {
-                Ok(r) => r,
+            let (runtime, agent, _sessions) = match acquire_shared_core(&shared, &config).await {
+                Ok(triple) => triple,
                 Err(err) => {
                     let _ = tx.send(BackendEvent::DaemonStopped {
-                        reason: Some(format!("Runtime init failed: {err:#}")),
-                    });
-                    return;
-                }
-            };
-            let agent = match Agent::from_runtime(runtime.clone()).await {
-                Ok(a) => Arc::new(a),
-                Err(err) => {
-                    let _ = tx.send(BackendEvent::DaemonStopped {
-                        reason: Some(format!("Agent init failed: {err:#}")),
+                        reason: Some(format!("Core init failed: {err:#}")),
                     });
                     return;
                 }
@@ -371,20 +417,11 @@ impl BackendBridge {
         let cancel = CancellationToken::new();
         self.chat_cancel = Some(cancel.clone());
         let tx = self.tx.clone();
+        let shared = self.shared.clone();
 
         self.rt.spawn(async move {
-            let runtime = match Runtime::load(config) {
-                Ok(r) => r,
-                Err(err) => {
-                    let _ = tx.send(BackendEvent::ChatError {
-                        session,
-                        error: format!("{err:#}"),
-                    });
-                    return;
-                }
-            };
-            let agent = match Agent::from_runtime(runtime.clone()).await {
-                Ok(a) => a,
+            let (runtime, agent, sessions) = match acquire_shared_core(&shared, &config).await {
+                Ok(triple) => triple,
                 Err(err) => {
                     let _ = tx.send(BackendEvent::ChatError {
                         session,
@@ -394,22 +431,13 @@ impl BackendBridge {
                 }
             };
 
-            let sessions_path = runtime.data_dir.join("sessions.json");
-            let mut store = match SessionStore::load(sessions_path) {
-                Ok(s) => s,
-                Err(err) => {
-                    let _ = tx.send(BackendEvent::ChatError {
-                        session,
-                        error: format!("{err:#}"),
-                    });
-                    return;
-                }
+            let mut history = {
+                let store = sessions.lock().await;
+                store
+                    .get(&session)
+                    .map(|s| s.messages.clone())
+                    .unwrap_or_default()
             };
-
-            let mut history = store
-                .get(&session)
-                .map(|s| s.messages.clone())
-                .unwrap_or_default();
 
             let approver = Arc::new(GuiApprover {
                 tx: tx.clone(),
@@ -426,10 +454,13 @@ impl BackendBridge {
 
             match agent.run_with_context(&mut history, &prompt, &ctx).await {
                 Ok(answer) => {
-                    let sess = store.session_mut(&session);
-                    sess.messages = history;
-                    sess.updated_at = Some(Utc::now().to_rfc3339());
-                    let _ = store.save();
+                    {
+                        let mut store = sessions.lock().await;
+                        let sess = store.session_mut(&session);
+                        sess.messages = history;
+                        sess.updated_at = Some(Utc::now().to_rfc3339());
+                        let _ = store.save();
+                    }
                     let _ = tx.send(BackendEvent::ChatReply { session, answer });
                 }
                 Err(err) => {
@@ -455,6 +486,7 @@ impl BackendBridge {
         lang_ru: bool,
     ) {
         let tx = self.tx.clone();
+        let shared = self.shared.clone();
         self.rt.spawn(async move {
             let offline_fallback = || {
                 let mut lines = Vec::new();
@@ -513,17 +545,15 @@ impl BackendBridge {
                 )
             };
 
-            if let Ok(runtime) = Runtime::load(config) {
-                if let Ok(agent) = Agent::from_runtime(runtime).await {
-                    let mut history = Vec::new();
-                    let ctx = TurnContext::new(Arc::new(dictator_core::DenyAll));
-                    if let Ok(answer) = agent
-                        .run_with_context(&mut history, &prompt, &ctx)
-                        .await
-                    {
-                        let _ = tx.send(BackendEvent::BriefingReady(answer));
-                        return;
-                    }
+            if let Ok((_, agent, _)) = acquire_shared_core(&shared, &config).await {
+                let mut history = Vec::new();
+                let ctx = TurnContext::new(Arc::new(dictator_core::DenyAll));
+                if let Ok(answer) = agent
+                    .run_with_context(&mut history, &prompt, &ctx)
+                    .await
+                {
+                    let _ = tx.send(BackendEvent::BriefingReady(answer));
+                    return;
                 }
             }
             let _ = tx.send(BackendEvent::BriefingReady(offline_fallback()));
@@ -578,6 +608,7 @@ impl BackendBridge {
         send_to_chat: bool,
     ) {
         let tx = self.tx.clone();
+        let shared = self.shared.clone();
         self.rt.spawn(async move {
             let fallback_key = config.resolved_api_key();
             let raw_text =
@@ -593,20 +624,18 @@ impl BackendBridge {
 
             let mut final_text = raw_text.clone();
             if config.dictation.clean_up_with_ai && !raw_text.trim().is_empty() {
-                if let Ok(runtime) = Runtime::load(config.clone()) {
-                    if let Ok(agent) = Agent::from_runtime(runtime).await {
-                        let cleanup_prompt =
-                            build_cleanup_prompt(&raw_text, &config.dictation.vocabulary);
-                        let mut empty_history = Vec::new();
-                        let ctx = TurnContext::new(Arc::new(dictator_core::DenyAll));
-                        if let Ok(cleaned) = agent
-                            .run_with_context(&mut empty_history, &cleanup_prompt, &ctx)
-                            .await
-                        {
-                            let guarded = preserve_digits_guard(&raw_text, &cleaned);
-                            if !guarded.is_empty() {
-                                final_text = guarded;
-                            }
+                if let Ok((_, agent, _)) = acquire_shared_core(&shared, &config).await {
+                    let cleanup_prompt =
+                        build_cleanup_prompt(&raw_text, &config.dictation.vocabulary);
+                    let mut empty_history = Vec::new();
+                    let ctx = TurnContext::new(Arc::new(dictator_core::DenyAll));
+                    if let Ok(cleaned) = agent
+                        .run_with_context(&mut empty_history, &cleanup_prompt, &ctx)
+                        .await
+                    {
+                        let guarded = preserve_digits_guard(&raw_text, &cleaned);
+                        if !guarded.is_empty() {
+                            final_text = guarded;
                         }
                     }
                 }
@@ -787,6 +816,7 @@ impl BackendBridge {
 
     pub fn ask_memory(&self, config: Config, question: String, context_facts: Vec<String>) {
         let tx = self.tx.clone();
+        let shared = self.shared.clone();
         self.rt.spawn(async move {
             if context_facts.is_empty() {
                 let _ = tx.send(BackendEvent::MemoryAnswer(
@@ -802,17 +832,15 @@ impl BackendBridge {
                     .collect::<Vec<_>>()
                     .join("\n")
             );
-            if let Ok(runtime) = Runtime::load(config) {
-                if let Ok(agent) = Agent::from_runtime(runtime).await {
-                    let mut history = Vec::new();
-                    let ctx = TurnContext::new(Arc::new(dictator_core::DenyAll));
-                    if let Ok(ans) = agent
-                        .run_with_context(&mut history, &prompt, &ctx)
-                        .await
-                    {
-                        let _ = tx.send(BackendEvent::MemoryAnswer(ans));
-                        return;
-                    }
+            if let Ok((_, agent, _)) = acquire_shared_core(&shared, &config).await {
+                let mut history = Vec::new();
+                let ctx = TurnContext::new(Arc::new(dictator_core::DenyAll));
+                if let Ok(ans) = agent
+                    .run_with_context(&mut history, &prompt, &ctx)
+                    .await
+                {
+                    let _ = tx.send(BackendEvent::MemoryAnswer(ans));
+                    return;
                 }
             }
             let _ = tx.send(BackendEvent::MemoryAnswer(format!(

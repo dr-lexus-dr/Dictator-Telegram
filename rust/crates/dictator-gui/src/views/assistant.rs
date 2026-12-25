@@ -92,6 +92,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut AppState, palette: &DictatorPalette) 
                         let path = state.runtime.data_dir.join("sessions.json");
                         if let Ok(mut store) = SessionStore::load(path) {
                             let _ = store.reset_session(&state.chat_session);
+                            state.backend.invalidate_shared_core();
                             state.chat_live_tools.clear();
                             state.reload_chat_session();
                             state.show_toast(lang.t("Session cleared", "История очищена"));

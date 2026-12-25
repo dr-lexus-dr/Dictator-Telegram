@@ -579,6 +579,7 @@ impl AppState {
         if let Ok(rt) = Runtime::load(self.config.clone()) {
             self.runtime = rt;
         }
+        self.backend.invalidate_shared_core();
     }
 
     pub fn has_model_ready(&self) -> bool {
