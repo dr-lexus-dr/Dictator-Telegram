@@ -712,7 +712,10 @@ fn build_macos_seatbelt_profile(
          (allow mach-lookup)\n\
          (allow signal (target self))\n\
          (allow file-read-metadata)\n\
+         (allow file-map-executable)\n\
+         (allow file-ioctl (literal \"/dev/null\") (literal \"/dev/zero\"))\n\
          (allow file-read*\n\
+           (literal \"/\")\n\
            (subpath \"/usr\")\n\
            (subpath \"/bin\")\n\
            (subpath \"/sbin\")\n\
@@ -721,7 +724,9 @@ fn build_macos_seatbelt_profile(
            (subpath \"/opt/homebrew\")\n\
            (subpath \"/private/etc\")\n\
            (subpath \"/etc\")\n\
-           (subpath \"/dev\")\n",
+           (subpath \"/dev\")\n\
+           (subpath \"/private/var/db\")\n\
+           (subpath \"/private/preboot\")\n",
     );
     profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(workspace)));
     profile.push_str(&format!("  (subpath \"{}\")\n", sbpl_escape(sandbox_tmp)));
